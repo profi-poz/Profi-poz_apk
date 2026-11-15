@@ -2,6 +2,30 @@
 <html lang="pl">
 <head>
 <meta charset="UTF-8">
+<style>.pp-lock body>*:not(#authGate){visibility:hidden!important}</style>
+<script>
+// Token urządzenia doklejany do każdego wywołania serwera GAS (serwer w trybie "wymagany" odrzuca wywołania bez niego).
+(function(){
+  function cred(){ try{ var s=JSON.parse(localStorage.getItem('pp_auth')||'null'); return s&&s.tok?{pid:s.pid,tok:s.tok}:null; }catch(e){ return null; } }
+  function base(){ try{ return (localStorage.getItem('serverUrl')||'').split('?')[0]; }catch(e){ return ''; } }
+  function wrap(u){
+    try{
+      if(typeof u!=='string') return u;
+      var b=base(); if(!b || u.indexOf(b)!==0) return u;
+      if(/[?&](auth|_tok)=/.test(u)) return u;
+      var c=cred(); if(!c) return u;
+      return u+(u.indexOf('?')<0?'?':'&')+'_pid='+encodeURIComponent(c.pid)+'&_tok='+encodeURIComponent(c.tok);
+    }catch(e){ return u; }
+  }
+  try{
+    var d=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,'src');
+    if(d && d.set) Object.defineProperty(HTMLScriptElement.prototype,'src',{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){ d.set.call(this,wrap(v)); }});
+    var f=window.fetch; if(f) window.fetch=function(u,o){ return f.call(this,wrap(u),o); };
+    // znany tryb "wymagany" i brak tokenu: od pierwszej klatki widać tylko ekran kodu
+    if(localStorage.getItem('pp_auth_tryb')==='wymagany' && !cred()) document.documentElement.classList.add('pp-lock');
+  }catch(e){}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -340,6 +364,7 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
     <div>
       <div class="topbar-title" id="topbarTitle">Profi-Poż</div>
       <div class="topbar-sub" id="topbarSub">Przeglądy · Serwis · Raporty · Planowanie</div>
+      <div id="authChip" onclick="authChipClick()" style="display:none;font-size:11px;font-weight:700;color:var(--green);margin-top:2px;cursor:pointer"></div>
     </div>
     <button class="sync-btn" onclick="window.open('https://docs.google.com/spreadsheets/d/1vCbPUfL_U_XQPgJXZR6Ib8ICYGfdRbxYQqQFHh0tg2Y/edit?usp=drivesdk','_blank')">📊 Excel</button>
   </div>
@@ -652,6 +677,12 @@ Content-Type: application/json
         <h1>ℹ️ O aplikacji</h1>
       </div>
 
+      <!-- KONTO / KOD AUTORYZACJI -->
+      <div class="card">
+        <div class="card-hd">🔑 Konto na tym urządzeniu</div>
+        <div id="authInfoBox"></div>
+      </div>
+
       <!-- MOTYW -->
       <div class="card">
         <div class="card-hd">🎨 Wygląd aplikacji</div>
@@ -720,7 +751,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 146</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 148</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -781,6 +812,11 @@ Content-Type: application/json
             <button class="btn btn-red" style="margin:0;white-space:nowrap" onclick="zmienPin('biuro')">Zmień</button>
           </div>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">🔐 Dostęp urządzeń i profile</div>
+        <div id="authAdminBox"></div>
       </div>
 
       <div class="card">
@@ -1395,6 +1431,7 @@ function showScreen(name) {
   if(name==='admin'){
     adminRenderTypes();
     adminRefreshTypSelect();
+    if (typeof authAdminRender === 'function') authAdminRender();
     renderSerwisanciPiny();
     // Załaduj piny serwisantów z GAS
     const urlSP = localStorage.getItem('serverUrl');
@@ -1795,6 +1832,13 @@ async function zapiszIPrzeslij() {
   const url = localStorage.getItem('serverUrl');
   if (!url) { toast('⚠️ Brak URL serwera. Skonfiguruj w zakładce Serwer.',1); return; }
 
+  // Autoryzacja urządzenia: przy odmowie formularz zostaje wypełniony, nic nie jest wysyłane ani kasowane
+  if (typeof authPreSend === 'function') {
+    toast('🔐 Sprawdzanie dostępu...');
+    const _okSend = await authPreSend();
+    if (!_okSend) { toast('🔒 Brak autoryzacji — protokół NIE został wysłany. Dane zostają w formularzu.',1); return; }
+  }
+
   toast('📤 Wysyłanie na Google Drive...');
   try {
     const dSend = {...d, photos:[]};
@@ -2164,7 +2208,9 @@ function usunSerwisantPin(idx) {
 function edytujProtokol() {
   const p = window._currentDetailProto;
   if (!p) return;
-  // Pokaż modal z wyborem pinu
+  // Zalogowany profil (kod w pamięci urządzenia): bez PIN-u, edycja podpisana nazwą profilu
+  if (typeof authCanEdit === 'function' && authCanEdit()) { _pokazFormularzEdycji(p, authNazwa()); return; }
+  // Brak profilu na urządzeniu: dotychczasowy PIN
   _showEdycjaPinModal(p);
 }
 
@@ -2781,7 +2827,15 @@ function loadServerConfig() {
 }
 
 function saveServerConfig() {
-  localStorage.setItem('serverUrl', document.getElementById('serverUrl').value);
+  var _u = (document.getElementById('serverUrl').value || '').trim();
+  document.getElementById('serverUrl').value = _u;
+  if (_u && !/^https:\/\/script\.google\.com\/(?:a\/macros\/[^\/]+|macros)\/s\/[\w-]+\/exec$/.test(_u)) {
+    toast(/\/macros\/library\//.test(_u)
+      ? '⚠️ To link do biblioteki, nie adres aplikacji. Potrzebny adres wdrożenia, który kończy się na /exec.'
+      : '⚠️ Adres serwera ma mieć postać https://script.google.com/macros/s/…/exec', 1);
+    return;   // błędnego adresu nie zapisujemy
+  }
+  localStorage.setItem('serverUrl', _u);
   localStorage.setItem('apiKey', document.getElementById('apiKey').value);
   localStorage.setItem('excelFileName', document.getElementById('excelFileName').value);
   toast('✅ Konfiguracja zapisana!');
@@ -3471,6 +3525,7 @@ function resetPhotos() {
 
 // ===================== PIN SERWER =====================
 function serwerPinCheck() {
+  if (typeof authCanAdmin === 'function' && authCanAdmin()) { adminUnlocked = true; _biuroUnlocked = true; }
   if (adminUnlocked) { showScreen("serwer"); document.getElementById("nb-serwer").classList.add("active"); return; }
   _pinTarget = "serwer";
   document.getElementById('pinModalTitle').textContent = 'Panel Admin';
@@ -3540,6 +3595,7 @@ function biuroAction(action, id) {
 }
 
 function biuroPinCheck(actionCallback) {
+  if (typeof authCanBiuro === 'function' && authCanBiuro()) { _biuroUnlocked = true; }
   if (_biuroUnlocked) {
     actionCallback();
     return;
@@ -3556,6 +3612,7 @@ function biuroPinCheck(actionCallback) {
 }
 
 function adminPinCheck() {
+  if (typeof authCanAdmin === 'function' && authCanAdmin()) { adminUnlocked = true; _biuroUnlocked = true; }
   if (adminUnlocked) {
     showScreen('admin');
     document.getElementById('nb-admin').classList.add('active');
@@ -7310,6 +7367,364 @@ function aiWypelnij() {
     });
   }, 100);
 }
+</script>
+
+<script>
+// ═══ AUTORYZACJA URZĄDZENIA (klient) ═════════════════════════════════
+// Raz aktywowany kod => token zapamiętany na urządzeniu; kolejne starty bez pytania.
+// Serwer może zawiesić profil (komunikat przy następnym połączeniu).
+(function(){
+'use strict';
+var KEY='pp_auth', KEY_TRYB='pp_auth_tryb', GRACE_DAYS=14, RECHECK_MS=30*60*1000;
+var EMPTY={ok:false,pid:'',tok:'',nazwa:'',rola:''};
+window._auth=Object.assign({},EMPTY);
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function load(){ try{ return JSON.parse(localStorage.getItem(KEY)||'null')||{}; }catch(e){ return {}; } }
+function save(o){ try{ localStorage.setItem(KEY,JSON.stringify(o)); }catch(e){} }
+function cachedTryb(){ return localStorage.getItem(KEY_TRYB)||''; }
+function rolaPl(r){ return r==='admin'?'administrator':(r==='biuro'?'biuro':'serwisant'); }
+function deviceLabel(){
+  var u=navigator.userAgent||'';
+  var os=/Android/.test(u)?'Android':/iPhone|iPad|iPod/.test(u)?'iOS':/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':/Linux/.test(u)?'Linux':'Inne';
+  return os+' '+new Date().toISOString().slice(0,10);
+}
+function fmtKod(v){ var s=String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8); return s.length>4 ? s.slice(0,4)+'-'+s.slice(4) : s; }
+function pickKod(txt){ var m=String(txt||'').match(/\b[A-Za-z0-9]{4}[-\s]?[A-Za-z0-9]{4}\b/); return fmtKod(m?m[0]:txt); }
+
+// ── JSONP do GAS ──────────────────────────────────────────────────────
+function call(params, ms){
+  return new Promise(function(resolve){
+    var url=localStorage.getItem('serverUrl')||''; if(!url){ resolve(null); return; }
+    var cb='cb_auth_'+Date.now()+'_'+Math.floor(Math.random()*1e6), done=false, s=document.createElement('script'), tm;
+    function fin(v){ if(done) return; done=true; clearTimeout(tm); try{ delete window[cb]; }catch(e){ window[cb]=undefined; } if(s.parentNode) s.parentNode.removeChild(s); resolve(v); }
+    tm=setTimeout(function(){ fin(null); }, ms||6000);
+    window[cb]=function(r){ fin(r||null); };
+    s.onerror=function(){ fin(null); };
+    var q=Object.keys(params).map(function(k){ return encodeURIComponent(k)+'='+encodeURIComponent(params[k]); }).join('&');
+    s.src=url+(url.indexOf('?')<0?'?':'&')+q+'&callback='+cb;
+    document.body.appendChild(s);
+  });
+}
+
+// ── Stan + UI ─────────────────────────────────────────────────────────
+function setAuth(o){ window._auth={ok:true,pid:o.pid,tok:o.tok,nazwa:o.nazwa,rola:o.rola}; ui(); }
+function clearAuth(){ window._auth=Object.assign({},EMPTY); ui(); }
+function ui(){
+  var a=window._auth, chip=document.getElementById('authChip');
+  if(chip){
+    if(a.ok){ chip.style.display='block'; chip.textContent='👤 '+a.nazwa; }
+    else chip.style.display='none';
+  }
+  var ib=document.getElementById('authInfoBox');
+  if(ib){
+    if(a.ok){
+      ib.innerHTML='<div style="font-size:14px;line-height:1.6">Zalogowano jako <b>'+esc(a.nazwa)+'</b> ('+esc(rolaPl(a.rola))+').</div>'+
+        '<div style="font-size:12px;color:var(--muted);margin:4px 0 10px">Kod zapamiętany na tym urządzeniu — aplikacja nie będzie go ponownie wymagać. Edycje protokołów są podpisywane Twoją nazwą.</div>'+
+        '<button type="button" class="btn btn-ghost" style="margin:0" onclick="authChipClick()">Wyloguj to urządzenie</button>';
+    } else {
+      ib.innerHTML='<div style="font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:10px">To urządzenie nie ma przypisanego profilu. Jeśli dostałeś kod autoryzacji, wpisz go tutaj.</div>'+
+        '<button type="button" class="btn btn-red" style="margin:0" onclick="authOpenGate()">🔑 Wpisz kod autoryzacji</button>';
+    }
+  }
+  var nowy=document.getElementById('nb-nowy'), nav=document.querySelector('.bottomnav');
+  var hideNowy=a.ok && a.rola==='biuro';
+  if(nowy) nowy.style.display=hideNowy?'none':'';
+  if(nav){
+    var n=nav.querySelectorAll('.nav-btn'), c=0;
+    for(var i=0;i<n.length;i++){ if(n[i].style.display!=='none') c++; }
+    nav.style.gridTemplateColumns='repeat('+c+',1fr)';
+  }
+  if(hideNowy){
+    var act=document.querySelector('.screen.active');
+    if(act && act.id==='s-nowy' && typeof showScreen==='function') showScreen('historia');
+  }
+}
+window.authOpenGate=function(){ showGate({optional:true,msg:'Podaj kod otrzymany od administratora.'}); };
+window.authRola=function(){ return window._auth.ok?window._auth.rola:''; };
+window.authNazwa=function(){ return window._auth.ok?window._auth.nazwa:''; };
+window.authCanAdmin=function(){ return window.authRola()==='admin'; };
+window.authCanBiuro=function(){ var r=window.authRola(); return r==='biuro'||r==='admin'; };
+window.authCanEdit=function(){ var r=window.authRola(); return r==='serwisant'||r==='biuro'||r==='admin'; };
+window.authChipClick=function(){
+  var a=window._auth; if(!a.ok) return;
+  if(!confirm('Zalogowano jako '+a.nazwa+' ('+rolaPl(a.rola)+').\n\nWylogować to urządzenie? Aby wrócić, potrzebny będzie nowy kod od administratora.')) return;
+  localStorage.removeItem(KEY); clearAuth(); startup();
+};
+
+// ── Ekran blokady ─────────────────────────────────────────────────────
+function gate(){
+  var g=document.getElementById('authGate'); if(g) return g;
+  g=document.createElement('div'); g.id='authGate';
+  g.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:100000;background:var(--dark);display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;overflow-y:auto';
+  var logo=document.querySelector('.topbar .logo-img');
+  var btn='border-radius:12px;font-family:\'Barlow Condensed\',sans-serif;font-size:18px;font-weight:800;padding:13px 10px;cursor:pointer;';
+  g.innerHTML=
+   '<img id="authLogo" alt="" style="height:84px;max-width:80%;object-fit:contain;margin-bottom:12px">'+
+   '<div id="authBrand" style="font-family:\'Barlow Condensed\',sans-serif;font-size:32px;font-weight:800;letter-spacing:.5px;margin-bottom:24px"></div>'+
+   '<div id="authPanelKod" style="width:100%;max-width:340px">'+
+     '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;font-weight:700;margin-bottom:12px">Wymagany kod autoryzacji</div>'+
+     '<div id="authMsg" style="font-size:13px;color:var(--orange);margin-bottom:10px;line-height:1.5"></div>'+
+     '<input id="authKod" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="XXXX-XXXX" style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--text);font-family:\'Barlow Condensed\',monospace;font-size:30px;font-weight:700;letter-spacing:4px;text-align:center;padding:14px 10px;outline:none">'+
+     '<div style="display:flex;gap:10px;margin-top:12px">'+
+       '<button id="authPaste" type="button" style="flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);'+btn+'">📋 Wklej</button>'+
+       '<button id="authGo" type="button" style="flex:1.4;background:var(--red);border:none;color:#fff;'+btn+'">Weryfikuj</button>'+
+     '</div>'+
+     '<div id="authErr" style="color:#e74c3c;font-size:13px;margin-top:12px;min-height:18px;line-height:1.4"></div>'+
+     '<button id="authSkip" type="button" style="display:none;margin-top:14px;background:none;border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:13px;padding:9px 16px;cursor:pointer">Wróć</button>'+
+   '</div>'+
+   '<div id="authPanelInfo" style="display:none;width:100%;max-width:340px">'+
+     '<div id="authInfoIcon" style="font-size:52px;margin-bottom:8px"></div>'+
+     '<div id="authInfoTxt" style="font-size:19px;font-weight:700;line-height:1.45"></div>'+
+     '<div id="authInfoSub" style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.5"></div>'+
+     '<div id="authInfoBtns" style="display:flex;flex-direction:column;gap:10px;margin-top:22px"></div>'+
+   '</div>';
+  document.body.appendChild(g);
+  if(logo){ g.querySelector('#authLogo').src=logo.getAttribute('src'); g.querySelector('#authBrand').textContent=logo.getAttribute('alt')||'Profi-Poż'; }
+  else g.querySelector('#authBrand').textContent='Profi-Poż';
+  var inp=g.querySelector('#authKod');
+  inp.addEventListener('input',function(){ inp.value=fmtKod(inp.value); setErr(''); });
+  inp.addEventListener('keydown',function(e){ if(e.key==='Enter') submit(); });
+  g.querySelector('#authGo').addEventListener('click',submit);
+  g.querySelector('#authPaste').addEventListener('click',function(){
+    if(navigator.clipboard && navigator.clipboard.readText){
+      navigator.clipboard.readText().then(function(t){ inp.value=pickKod(t); setErr(''); if(inp.value.length===9) submit(); })
+        .catch(function(){ setErr('Nie można odczytać schowka — wklej kod ręcznie (przytrzymaj pole).'); inp.focus(); });
+    } else { setErr('Ta przeglądarka nie pozwala odczytać schowka — wklej kod ręcznie.'); inp.focus(); }
+  });
+  g.querySelector('#authSkip').addEventListener('click',hideGate);
+  return g;
+}
+function setErr(t){ var e=document.getElementById('authErr'); if(e) e.textContent=t||''; }
+function lock(on){ document.documentElement.classList.toggle('pp-lock',!!on); }
+function hideGate(){ var g=document.getElementById('authGate'); if(g) g.style.display='none'; lock(false); }
+function showGate(o){
+  o=o||{}; var g=gate();
+  g.querySelector('#authPanelInfo').style.display='none';
+  g.querySelector('#authPanelKod').style.display='block';
+  g.querySelector('#authMsg').textContent=o.msg||'';
+  g.querySelector('#authSkip').style.display=o.optional?'inline-block':'none';
+  g.querySelector('#authKod').value=''; setErr('');
+  g.style.display='flex'; lock(true);
+  setTimeout(function(){ try{ g.querySelector('#authKod').focus(); }catch(e){} },80);
+}
+function showInfo(icon,txt,sub,btns){
+  var g=gate();
+  g.querySelector('#authPanelKod').style.display='none';
+  g.querySelector('#authPanelInfo').style.display='block';
+  g.querySelector('#authInfoIcon').textContent=icon||'';
+  g.querySelector('#authInfoTxt').textContent=txt||'';
+  g.querySelector('#authInfoSub').textContent=sub||'';
+  var box=g.querySelector('#authInfoBtns'); box.innerHTML='';
+  (btns||[]).forEach(function(b){
+    var x=document.createElement('button'); x.type='button'; x.textContent=b.t;
+    x.style.cssText='background:'+(b.primary?'var(--red)':'var(--surface2)')+';border:1px solid var(--border);color:'+(b.primary?'#fff':'var(--text)')+';border-radius:12px;font-family:\'Barlow Condensed\',sans-serif;font-size:18px;font-weight:800;padding:13px 10px;cursor:pointer';
+    x.addEventListener('click',b.f); box.appendChild(x);
+  });
+  g.style.display='flex'; lock(true);
+}
+function showSuspended(nazwa){
+  showInfo('😔', nazwa+' niestety twoje konto zostało zawieszone. ;(', 'Skontaktuj się z administratorem.', [
+    {t:'Sprawdź ponownie',primary:true,f:function(){ showInfo('⏳','Sprawdzanie…','',[]); verify(); }},
+    {t:'Mam nowy kod',f:function(){ localStorage.removeItem(KEY); clearAuth(); showGate({msg:'Podaj nowy kod autoryzacji.',optional:cachedTryb()!=='wymagany'}); }}
+  ]);
+}
+
+// ── Aktywacja kodem ───────────────────────────────────────────────────
+var busy=false;
+function submit(){
+  if(busy) return;
+  var inp=document.getElementById('authKod'), kod=inp.value.replace(/[^A-Za-z0-9]/g,'');
+  if(kod.length!==8){ setErr('Kod ma 8 znaków (format XXXX-XXXX).'); return; }
+  if(!(localStorage.getItem('serverUrl')||'')){ setErr('Brak adresu serwera. Wpisz go w zakładce Serwer.'); return; }
+  busy=true; setErr(''); document.getElementById('authGo').textContent='Sprawdzam…';
+  call({auth:'activate',kod:kod,dev:deviceLabel()},12000).then(function(r){
+    busy=false; document.getElementById('authGo').textContent='Weryfikuj';
+    if(!r){ setErr('Brak połączenia z serwerem. Kod trzeba aktywować online.'); return; }
+    if(r.ok){
+      var o={pid:r.pid,tok:r.tok,nazwa:r.nazwa,rola:r.rola,sprawdzono:Date.now()};
+      save(o); setAuth(o); hideGate();
+      if(typeof toast==='function') toast('👋 Witaj, '+r.nazwa);
+      refreshTryb(); return;
+    }
+    if(r.powod==='zawieszony'){ showSuspended(r.nazwa||'Użytkowniku'); return; }
+    if(r.powod==='limit'){ setErr('Zbyt wiele prób. Spróbuj za 15 minut.'); return; }
+    setErr('Nieprawidłowy lub wygasły kod.');
+  });
+}
+
+// ── Weryfikacja zapamiętanego tokenu ──────────────────────────────────
+function verify(){
+  var s=load(); if(!s.tok) return Promise.resolve();
+  return call({auth:'check',pid:s.pid,tok:s.tok},7000).then(function(r){
+    if(r && r.ok){ s.nazwa=r.nazwa; s.rola=r.rola; s.sprawdzono=Date.now(); save(s); setAuth(s); hideGate(); return; }
+    if(r && r.powod==='zawieszony'){
+      clearAuth();
+      call({auth:'status'},4000).then(function(st){
+        if(st && st.tryb) localStorage.setItem(KEY_TRYB,st.tryb);
+        var tr=(st&&st.tryb)?st.tryb:cachedTryb();
+        if(tr==='wymagany') showSuspended(r.nazwa||s.nazwa||'Użytkowniku'); else hideGate();
+      });
+      return;
+    }
+    if(r){ // token odwołany / profil usunięty
+      localStorage.removeItem(KEY); clearAuth();
+      if(cachedTryb()==='wymagany') showGate({msg:'Autoryzacja tego urządzenia wygasła. Podaj nowy kod.'});
+      return;
+    }
+    // brak odpowiedzi (offline): zaufaj pamięci przez GRACE_DAYS
+    var age=s.sprawdzono?(Date.now()-s.sprawdzono)/86400000:999;
+    if(age>GRACE_DAYS && cachedTryb()!=='wylaczony'){
+      clearAuth();
+      showInfo('📡','Nie można potwierdzić konta.','Połącz się z internetem i spróbuj ponownie.',[{t:'Spróbuj ponownie',primary:true,f:function(){ showInfo('⏳','Sprawdzanie…','',[]); verify(); }}]);
+    }
+  });
+}
+function applyTryb(t){
+  if(window._auth.ok || load().tok) return;
+  if(t==='wymagany') showGate({}); else hideGate();
+}
+function refreshTryb(){
+  return call({auth:'status'},5000).then(function(r){
+    if(r && r.tryb){ var prev=cachedTryb(); localStorage.setItem(KEY_TRYB,r.tryb); if(r.tryb!==prev) applyTryb(r.tryb); }
+    return r;
+  });
+}
+function startup(){
+  var s=load();
+  if(s.tok){
+    var age=s.sprawdzono?(Date.now()-s.sprawdzono)/86400000:999;
+    if(age<=GRACE_DAYS) setAuth(s);          // pamięć urządzenia: start bez pytania
+    verify().then(refreshTryb);
+    return;
+  }
+  var t=cachedTryb();
+  if(t==='wymagany'){ showGate({}); refreshTryb(); return; }
+  if(t==='wylaczony'){ lock(false); refreshTryb(); return; }
+  showInfo('⏳','Sprawdzanie dostępu…','',[]);   // pierwszy start na tym urządzeniu
+  call({auth:'status'},5000).then(function(r){
+    if(r && r.tryb){ localStorage.setItem(KEY_TRYB,r.tryb); applyTryb(r.tryb); }
+    else hideGate();
+  });
+}
+
+// Kontrola tuż przed wysyłką protokołu: wysyłka to POST bez odczytu odpowiedzi, więc odmowę serwera
+// trzeba wykryć wcześniej. true = można wysyłać; false = formularz zostaje, pokazuje się ekran kodu.
+window.authPreSend=function(){
+  var s=load();
+  if(s.tok){
+    return call({auth:'check',pid:s.pid,tok:s.tok},6000).then(function(r){
+      if(!r || r.ok) return true;            // brak odpowiedzi (offline) = zwykła ścieżka z zapisem lokalnym
+      verify(); return false;                // zawieszony / odwołany: komunikat lub prośba o kod
+    });
+  }
+  return call({auth:'status'},5000).then(function(r){
+    if(r && r.tryb==='wymagany'){ localStorage.setItem(KEY_TRYB,'wymagany'); showGate({msg:'Aby wysłać protokół, zaloguj się kodem. Wpisane dane zostają w formularzu.'}); return false; }
+    return true;
+  });
+};
+
+// ── Panel administratora (profile i kody) ─────────────────────────────
+function dialog(title,html,btns){
+  var o=document.createElement('div');
+  o.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:100001;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box';
+  var b=document.createElement('div');
+  b.style.cssText='background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:380px;width:100%;max-height:90vh;overflow-y:auto';
+  b.innerHTML='<div style="font-size:17px;font-weight:800;margin-bottom:10px">'+esc(title)+'</div><div style="font-size:14px;line-height:1.6">'+html+'</div>';
+  var row=document.createElement('div'); row.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:16px';
+  btns.forEach(function(x){
+    var k=document.createElement('button'); k.type='button'; k.textContent=x.t;
+    k.style.cssText='padding:12px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;border:1px solid var(--border);background:'+(x.primary?'var(--red)':'var(--surface2)')+';color:'+(x.primary?'#fff':'var(--text)');
+    k.addEventListener('click',function(){ if(!x.keep) o.remove(); if(x.f) x.f(k); });
+    row.appendChild(k);
+  });
+  b.appendChild(row); o.appendChild(b); document.body.appendChild(o);
+}
+var ERR={istnieje:'Profil o takiej nazwie już istnieje.',nazwa:'Nazwa musi mieć 2–40 znaków.',rola:'Wybierz rolę.',self:'Tego nie można zrobić na własnym profilu.',brak_uprawnien:'Brak uprawnień — zaloguj się ponownie profilem administratora.',brak:'Nie znaleziono profilu.',limit:'Zbyt wiele prób.'};
+function errTxt(r){ return !r?'Brak połączenia z serwerem.':(ERR[r.powod]||('Błąd: '+(r.powod||'nieznany'))); }
+function adm(op,extra){ var a=window._auth, p={auth:'admin',op:op,pid:a.pid,tok:a.tok}; for(var k in (extra||{})) p[k]=extra[k]; return call(p,12000); }
+function showCode(nazwa,kod,kodDo){
+  var txt='Kod autoryzacji Profi-Poż dla '+nazwa+': '+kod+' (jednorazowy, ważny do '+String(kodDo).slice(0,10)+')';
+  dialog('Kod dla: '+nazwa,
+    '<div style="font-family:monospace;font-size:34px;font-weight:800;letter-spacing:5px;text-align:center;background:var(--dark);border:1px dashed var(--border);border-radius:12px;padding:16px 8px;margin:6px 0 12px" id="authCodeShow">'+esc(kod)+'</div>'+
+    '<div style="font-size:13px;color:var(--muted)">Kod jest jednorazowy i ważny do '+esc(String(kodDo).slice(0,10))+'. <b>Nie zostanie pokazany ponownie</b> — przekaż go osobie teraz.</div>',
+    [{t:'📋 Kopiuj kod',keep:true,primary:true,f:function(b){ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(kod).then(function(){ b.textContent='✅ Skopiowano'; },function(){ b.textContent='Skopiuj ręcznie'; }); } else b.textContent='Skopiuj ręcznie'; }},
+     {t:'📤 Udostępnij',keep:true,f:function(){ if(navigator.share) navigator.share({text:txt}).catch(function(){}); else if(navigator.clipboard) navigator.clipboard.writeText(txt); }},
+     {t:'Zamknij',f:function(){ adminRender(); }}]);
+}
+window.authAdminOp=function(op,id){
+  var p=(window._authList||[]).filter(function(x){ return x.id===id; })[0]; var nm=p?p.nazwa:'';
+  if(op==='code'){
+    dialog('Nowy kod: '+nm,'Wybierz, do czego jest ten kod:',[
+      {t:'📱 Zmiana telefonu (odwołaj stare urządzenia)',primary:true,f:function(){ adm('code',{id:id,odwolaj:'1'}).then(function(r){ if(r&&r.ok) showCode(r.nazwa,r.kod,r.kodDo); else alert(errTxt(r)); }); }},
+      {t:'➕ Dodatkowe urządzenie (zostaw stare)',f:function(){ adm('code',{id:id,odwolaj:'0'}).then(function(r){ if(r&&r.ok) showCode(r.nazwa,r.kod,r.kodDo); else alert(errTxt(r)); }); }},
+      {t:'Anuluj'}]);
+  } else if(op==='status'){
+    var nowy=p&&p.status==='zawieszony'?'aktywny':'zawieszony';
+    if(!confirm((nowy==='zawieszony'?'Zawiesić':'Przywrócić')+' profil '+nm+'?')) return;
+    adm('status',{id:id,wart:nowy}).then(function(r){ if(!(r&&r.ok)) alert(errTxt(r)); adminRender(); });
+  } else if(op==='delete'){
+    if(!confirm('Usunąć profil '+nm+'? Wszystkie jego urządzenia zostaną odłączone.')) return;
+    adm('delete',{id:id}).then(function(r){ if(!(r&&r.ok)) alert(errTxt(r)); adminRender(); });
+  }
+};
+window.authAdminTryb=function(sel){
+  var v=sel.value;
+  if(v==='wymagany' && !confirm('Tryb WYMAGANY: aplikacja i dostęp do danych zostaną zablokowane na każdym urządzeniu bez aktywowanego kodu (także na starych wersjach aplikacji).\nUpewnij się, że wszyscy mają już profile i kody. Kontynuować?')){ adminRender(); return; }
+  adm('tryb',{wart:v}).then(function(r){ if(!(r&&r.ok)) alert(errTxt(r)); else localStorage.setItem(KEY_TRYB,v); adminRender(); });
+};
+window.authAdminCreate=function(){
+  var n=document.getElementById('authNewName'), r=document.getElementById('authNewRole');
+  var nazwa=(n.value||'').trim(); if(nazwa.length<2){ alert('Wpisz nazwę (min. 2 znaki).'); return; }
+  adm('create',{nazwa:nazwa,rola:r.value}).then(function(x){ if(x&&x.ok){ n.value=''; showCode(x.nazwa,x.kod,x.kodDo); } else alert(errTxt(x)); });
+};
+function adminRender(){
+  var box=document.getElementById('authAdminBox'); if(!box) return;
+  var a=window._auth;
+  if(!a.ok||a.rola!=='admin'){
+    box.innerHTML='<div style="font-size:13px;color:var(--muted);line-height:1.6">Zarządzanie profilami i kodami jest dostępne po zalogowaniu na tym urządzeniu profilem <b>administratora</b>.</div>';
+    return;
+  }
+  box.innerHTML='<div style="color:var(--muted);font-size:13px">⏳ Ładowanie…</div>';
+  adm('list').then(function(r){
+    if(!r||!r.ok){ box.innerHTML='<div style="color:#e74c3c;font-size:13px">'+esc(errTxt(r))+'</div>'; return; }
+    window._authList=r.profile;
+    var sel='font-size:13px;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px';
+    var h='<div style="margin-bottom:14px"><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:700;margin-bottom:6px">Wymaganie kodu na urządzeniach</div>'+
+      '<select style="'+sel+';width:100%" onchange="authAdminTryb(this)">'+
+      [['wylaczony','Wyłączone (aplikacja działa jak dotąd)'],['wymagany','Wymagane (blokada aplikacji i dostępu do danych)']].map(function(o){ return '<option value="'+o[0]+'"'+(r.tryb===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+
+      '</select></div>';
+    h+='<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:700;margin-bottom:6px">Profile ('+r.profile.length+')</div>';
+    r.profile.forEach(function(p){
+      var susp=p.status==='zawieszony', me=p.id===r.ja;
+      var badge=function(t,c){ return '<span style="font-size:10px;font-weight:800;border-radius:6px;padding:2px 7px;background:'+c+'22;color:'+c+'">'+t+'</span>'; };
+      var bt='font-size:12px;font-weight:700;border-radius:8px;padding:7px 10px;cursor:pointer;border:1px solid var(--border);background:var(--surface2);color:var(--text)';
+      h+='<div style="background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px">'+
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="font-size:15px">'+esc(p.nazwa)+'</b>'+badge(esc(rolaPl(p.rola)),'#6495ed')+badge(susp?'ZAWIESZONY':'aktywny',susp?'#e74c3c':'#2ecc71')+(me?badge('to Ty','#f39c12'):'')+'</div>'+
+        '<div style="font-size:12px;color:var(--muted);margin-top:5px;line-height:1.5">Urządzenia: '+p.urzadzenia.length+(p.kodAktywny?' · <span style="color:var(--orange)">kod oczekuje do '+esc(String(p.kodDo).slice(0,10))+'</span>':'')+'</div>'+
+        p.urzadzenia.map(function(d){ return '<div style="font-size:11px;color:var(--muted)">• '+esc(d.nazwa||'urządzenie')+' · ost. '+esc(String(d.ost||'').slice(0,16))+'</div>'; }).join('')+
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+
+          '<button type="button" style="'+bt+'" onclick="authAdminOp(\'code\',\''+p.id+'\')">🔑 Nowy kod</button>'+
+          (me?'':'<button type="button" style="'+bt+'" onclick="authAdminOp(\'status\',\''+p.id+'\')">'+(susp?'▶ Przywróć':'⏸ Zawieś')+'</button>'+
+               '<button type="button" style="'+bt+';color:#e74c3c" onclick="authAdminOp(\'delete\',\''+p.id+'\')">🗑 Usuń</button>')+
+        '</div></div>';
+    });
+    h+='<div style="margin-top:12px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:700;margin-bottom:6px">Nowy profil</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="authNewName" placeholder="Imię i nazwisko (podpis edycji)" style="'+sel+';flex:2;min-width:160px">'+
+      '<select id="authNewRole" style="'+sel+';flex:1;min-width:110px"><option value="serwisant">serwisant</option><option value="biuro">biuro</option><option value="admin">administrator</option></select></div>'+
+      '<button type="button" class="btn btn-red" style="margin-top:10px;width:100%" onclick="authAdminCreate()">➕ Utwórz profil i wygeneruj kod</button>';
+    box.innerHTML=h;
+  });
+}
+window.authAdminRender=adminRender;
+
+// ── Start ─────────────────────────────────────────────────────────────
+document.addEventListener('visibilitychange',function(){ if(!document.hidden){ var s=load(); if(s.tok && Date.now()-(s.sprawdzono||0)>10*60*1000) verify(); } });
+setInterval(function(){ if(load().tok) verify(); },RECHECK_MS);
+window.addEventListener('load',function(){ setTimeout(ui,60); });
+ui();
+startup();
+})();
 </script>
 
 </body>
