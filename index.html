@@ -211,6 +211,8 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
 .tb-psp{background:rgba(241,196,15,.15);color:var(--yellow);}
 .tb-dsp{background:rgba(46,204,113,.15);color:var(--green);}
 .tb-sug{background:rgba(52,152,219,.15);color:#3498db;}
+.tb-gasn{background:rgba(231,76,60,.15);color:#e74c3c;}
+.tb-hydr{background:rgba(52,152,219,.15);color:#3498db;}
 .tb-inne{background:rgba(122,132,153,.15);color:var(--muted);}
 .tb-odd_el,.tb-odd_pn,.tb-odd_gr,.tb-odd_me{background:rgba(100,180,255,.15);color:#64b4ff;}
 .result-ok{color:var(--green);font-weight:700;}
@@ -402,6 +404,8 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
             <option value="PSP">PSP – System Powiadamiania Pożarowego</option>
             <option value="DSP">DSP – Detekcja i Sygnalizacja Pożaru</option>
             <option value="SUG">SUG – Stałe Urządzenia Gaśnicze</option>
+            <option value="GASN">Gaśnice – przegląd sprzętu (rozpiska)</option>
+            <option value="HYDR">Hydranty – pomiar ciśnień (rozpiska)</option>
             <option value="ODD_EL">Oddymianie elektryczne (uproszczony)</option>
             <option value="ODD_PN">Oddymianie pneumatyczne (uproszczony)</option>
             <option value="ODD_GR">Oddymianie grawitacyjne</option>
@@ -428,7 +432,7 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
             oninput="autocompleteObiekt(this.value);this.style.height='auto';this.style.height=(this.scrollHeight+2)+'px'"
             onkeydown="autocompleteKey(event)"
             onfocus="autocompleteObiekt(this.value)"
-            onblur="setTimeout(()=>hideAC(),200)"
+            onblur="setTimeout(()=>hideAC(),200);setTimeout(tabObiektZmieniony,350)"
             style="min-height:44px"></textarea>
           <div id="ac-list" style="
             display:none; position:absolute; left:0; right:0; top:100%; z-index:999;
@@ -514,6 +518,34 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
         <div class="field">
           <label>📅 Termin następnej kontroli</label>
           <input type="text" id="dsgNastepnaKontrola" placeholder="np. 29.07.2026 r." style="font-size:14px">
+        </div>
+      </div>
+
+      <!-- KARTA ROZPISKI — gaśnice / hydranty -->
+      <div class="card" id="cardTab" style="display:none">
+        <div class="card-hd">📋 Rozpiska pozycji</div>
+        <div class="field">
+          <label>Adres obiektu</label>
+          <input type="text" id="tabAdres" placeholder="np. ul. Opolska 14A, 31-323 Kraków" autocomplete="off">
+        </div>
+        <div class="row2">
+          <div class="field"><label>Przegląd za okres: od</label><input type="month" id="tabOd"></div>
+          <div class="field"><label>do</label><input type="month" id="tabDo"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <button class="btn btn-ghost" style="flex:1;margin:0;min-width:120px;font-size:13px" onclick="tabAutofill(true)">↺ Wczytaj z poprzedniego</button>
+          <button class="btn btn-ghost" style="flex:1;margin:0;min-width:120px;font-size:13px" onclick="tabAllSpr()">✓ Zaznacz wszystkie</button>
+        </div>
+        <div id="tabRows"></div>
+        <button class="btn btn-ghost" style="width:100%;margin:4px 0 12px" onclick="tabAdd()">➕ Dodaj pozycję</button>
+        <div id="tabZest" style="font-size:12px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px"></div>
+        <div class="field">
+          <label>📅 Następny przegląd</label>
+          <input type="text" id="tabNastepny" placeholder="np. 2027-11">
+        </div>
+        <div class="field">
+          <label>📋 Uwagi przeglądu</label>
+          <textarea id="tabUwagi" placeholder="Uwagi do całego przeglądu" style="min-height:60px"></textarea>
         </div>
       </div>
 
@@ -683,6 +715,12 @@ Content-Type: application/json
         <div id="authInfoBox"></div>
       </div>
 
+      <!-- NARZĘDZIA (wg uprawnień profilu) -->
+      <div class="card" id="authToolsCard" style="display:none">
+        <div class="card-hd">🧰 Narzędzia dla Twojego profilu</div>
+        <div id="authToolsBox"></div>
+      </div>
+
       <!-- MOTYW -->
       <div class="card">
         <div class="card-hd">🎨 Wygląd aplikacji</div>
@@ -751,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 148</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 153</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -791,6 +829,23 @@ Content-Type: application/json
             style="width:100%;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;padding:10px 13px;outline:none;margin-bottom:8px;">
           <button class="btn btn-red" onclick="adminDodajPunkt()">➕ Dodaj punkt</button>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">🌍 Zmiany list dla wszystkich</div>
+        <div id="clGlobalBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">📁 Katalogi obiektów</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:10px">Grupowanie obiektów w katalogi („foldery”) w osobnym narzędziu. Katalog <b>nie zmienia</b> nazw ani żadnych danych obiektów. Dostęp do zmian ma administrator; innym profilom możesz nadać czasową zgodę w karcie profili powyżej.</div>
+        <a href="katalogi.html" class="btn btn-red" style="display:block;text-align:center;text-decoration:none">📁 Otwórz narzędzie katalogów</a>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">🧩 Przypisywanie protokołów do obiektów</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:10px">Biuro i Panel pokazują obiekty z listy <b>_OBIEKTY</b>. Protokoły, których nazwa obiektu nie pasuje do listy, przypiszesz tu do właściwego obiektu (hurtowo, z dziennikiem i cofaniem). Zmienia się tylko nazwa obiektu w wierszu protokołu — stara zostaje w notatce komórki. Ta sama zgoda czasowa co przy katalogach.</div>
+        <a href="przypisz.html" class="btn btn-red" style="display:block;text-align:center;text-decoration:none">🧩 Otwórz narzędzie przypisywania</a>
       </div>
 
       <div class="card">
@@ -843,7 +898,7 @@ Content-Type: application/json
   <div style="padding:16px 16px 0">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
       <div style="font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:800">📊 Panel przeglądów</div>
-      <button onclick="biuroPinCheck(function(){showScreen('biuro')})" style="background:var(--red);border:none;border-radius:8px;color:#fff;font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:800;padding:8px 14px;cursor:pointer;letter-spacing:.5px">🏢 BIURO</button>
+      <button id="panelBiuroBtn" onclick="biuroPinCheck(function(){showScreen('biuro')})" style="background:var(--red);border:none;border-radius:8px;color:#fff;font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:800;padding:8px 14px;cursor:pointer;letter-spacing:.5px">🏢 BIURO</button>
     </div>
     <input type="text" id="panelSearch" placeholder="🔍 Szukaj obiektu..." oninput="panelRender()"
       style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:15px;padding:11px 12px;outline:none;box-sizing:border-box;margin-bottom:10px">
@@ -871,7 +926,7 @@ Content-Type: application/json
           <button onclick="showScreen('panel')" style="background:none;border:none;color:var(--red2);font-size:22px;cursor:pointer;padding:0;line-height:1">←</button>
           <div style="font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:800;flex:1">🏢 Biuro</div>
           <button id="biuroEditBtn" onclick="biuroToggleEdit()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--muted);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:7px 11px;cursor:pointer">✏️ Edytuj</button>
-          <button onclick="biuroPinCheck(function(){showScreen('planer')})" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;display:flex;align-items:center;gap:5px">📅 Harmonogram</button>
+          <button id="biuroPlanerBtn" onclick="biuroPinCheck(function(){showScreen('planer')})" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;display:flex;align-items:center;gap:5px">📅 Harmonogram</button>
         </div>
         <input type="text" id="biuroSearch" placeholder="🔍 Szukaj obiektu..." oninput="biuroRender()"
           style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:15px;padding:11px 12px;outline:none;box-sizing:border-box;margin-bottom:10px">
@@ -972,6 +1027,9 @@ Content-Type: application/json
     </button>
     <button class="nav-btn" id="nb-panel" onclick="showScreen('panel')">
       <span class="icon">📊</span>Panel
+    </button>
+    <button class="nav-btn" id="nb-biuro" onclick="biuroPinCheck(function(){showScreen('biuro')})" style="display:none">
+      <span class="icon">🏢</span>Biuro
     </button>
     <button class="nav-btn" id="nb-admin" onclick="adminPinCheck()">
       <span class="icon">🛠️</span>Admin
@@ -1289,6 +1347,7 @@ const CL = {
     {id:'inne_ocena',    l:'Ocena ogólna stanu technicznego',                            n:'Uwagi ogólne do instalacji',                              scope:'all'},
   ],
 };
+const CL_BUILTIN = JSON.parse(JSON.stringify(CL));   // wersja fabryczna (punkt odniesienia dla zmian admina)
 
 let cs = {};
 
@@ -1432,6 +1491,7 @@ function showScreen(name) {
     adminRenderTypes();
     adminRefreshTypSelect();
     if (typeof authAdminRender === 'function') authAdminRender();
+    if (typeof clGlobalRender === 'function') clGlobalRender();
     renderSerwisanciPiny();
     // Załaduj piny serwisantów z GAS
     const urlSP = localStorage.getItem('serverUrl');
@@ -1563,21 +1623,442 @@ function dsgGetDane() {
   return rows;
 }
 
+// ===================== GAŚNICE / HYDRANTY — protokoły tabelaryczne =====================
+// Rozpiska pozycji obiektu: pierwszy raz wpisujesz ręcznie, kolejnym razem lista wczytuje się sama po wyborze obiektu.
+const TAB_TYPY = {
+  GASN: { nazwa: 'Gaśnice',  wyp: 'Gaśnica proszkowa GP-4X ABC', prod: 'GZWM GRODKÓW' },
+  HYDR: { nazwa: 'Hydranty' }
+};
+function isTabTyp(t) { return t === 'GASN' || t === 'HYDR'; }
+const _tabStore = { GASN: [], HYDR: [] };     // wiersze osobno dla każdego typu (przełączenie typu nie kasuje wpisów)
+const _tabDirty = { GASN: false, HYDR: false }; // true = użytkownik ruszył tabelę po ostatnim wczytaniu
+function tabTyp() { return (document.getElementById('typInstalacji') || {}).value || ''; }
+function tabRows() { return _tabStore[tabTyp()] || []; }
+function tabEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function tabNorm(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function tabStanTxt(s) { return s === 'rem' ? 'Do REM.' : s === 'kas' ? 'Do KAS.' : ''; }
+
+function tabNowyWiersz(typ, wzor) {
+  wzor = wzor || {};
+  if (typ === 'HYDR') return { lok: '', dn: wzor.dn || '25', ps: '', pd: '', uw: '', pPs: '', pPd: '', pUw: '' };
+  return { lok: '', wyp: wzor.wyp || TAB_TYPY.GASN.wyp, prod: wzor.prod || TAB_TYPY.GASN.prod, il: wzor.il || '1',
+           spr: false, rem: '', stan: '', uw: '', pUw: '' };
+}
+function tabParsePoz(p) {
+  let a = p && p.tabPoz;
+  if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = []; } }
+  return Array.isArray(a) ? a : [];
+}
+function tabMiesiac(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function tabOkresDomyslny() {
+  const v = (document.getElementById('dataPrzegladu') || {}).value || '';
+  const d = v ? new Date(v + 'T00:00:00') : new Date();
+  const od = isNaN(d) ? new Date() : d;
+  const doo = new Date(od.getTime()); doo.setFullYear(doo.getFullYear() + 1);
+  return { od: tabMiesiac(od), do: tabMiesiac(doo) };
+}
+function tabUstawOkres(force) {
+  const o = tabOkresDomyslny();
+  const eOd = document.getElementById('tabOd'), eDo = document.getElementById('tabDo'), eN = document.getElementById('tabNastepny');
+  if (eOd && (force || !eOd.value)) eOd.value = o.od;
+  if (eDo && (force || !eDo.value)) eDo.value = o.do;
+  if (eN && (force || !eN.value)) eN.value = (eDo && eDo.value) || o.do;
+}
+
+// ── rysowanie tabeli ──
+const TAB_INP = 'width:100%;box-sizing:border-box;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;padding:8px;font-family:inherit';
+function tabRemInfo(rem) {
+  if (!rem) return '';
+  const d = new Date(rem + 'T00:00:00'); if (isNaN(d)) return '';
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  if (d <= now) return '<span style="color:#2ecc71">remont wykonany</span>';
+  const lim = new Date(now.getTime()); lim.setFullYear(lim.getFullYear() + 1);
+  if (d <= lim) return '<span style="color:#f39c12">do remontu do ' + tabEsc(rem) + '</span>';
+  return '';
+}
+function tabRender() {
+  const el = document.getElementById('tabRows'); if (!el) return;
+  const typ = tabTyp(); if (!isTabTyp(typ)) return;
+  const rows = _tabStore[typ];
+  let h = '';
+  rows.forEach(function (r, i) {
+    const xBtn = '<button onclick="tabDel(' + i + ')" title="Usuń pozycję" style="background:none;border:none;color:#e74c3c;font-size:20px;cursor:pointer;padding:2px 6px;flex-shrink:0">✕</button>';
+    const nr = '<span style="min-width:22px;text-align:center;font-weight:800;color:var(--muted);font-size:12px;flex-shrink:0">' + (i + 1) + '</span>';
+    if (typ === 'HYDR') {
+      h += '<div style="border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:8px;background:var(--surface2)">'
+        + '<div style="display:flex;gap:6px;align-items:center">' + nr
+        + '<input type="text" value="' + tabEsc(r.lok) + '" placeholder="Lokalizacja hydrantu (opis)" oninput="tabSet(' + i + ',\'lok\',this.value)" style="' + TAB_INP + ';flex:1">' + xBtn + '</div>'
+        + '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'
+        + '<label style="flex:0 0 64px;font-size:10px;color:var(--muted)">DN<input type="text" inputmode="numeric" value="' + tabEsc(r.dn) + '" oninput="tabSet(' + i + ',\'dn\',this.value)" style="' + TAB_INP + '"></label>'
+        + '<label style="flex:1;min-width:84px;font-size:10px;color:var(--muted)">Ciśn. statyczne [bar]<input type="text" inputmode="decimal" value="' + tabEsc(r.ps) + '" placeholder="' + tabEsc(r.pPs ? 'było ' + r.pPs : '') + '" oninput="tabSet(' + i + ',\'ps\',this.value)" style="' + TAB_INP + '"></label>'
+        + '<label style="flex:1;min-width:84px;font-size:10px;color:var(--muted)">Ciśn. dynamiczne [bar]<input type="text" inputmode="decimal" value="' + tabEsc(r.pd) + '" placeholder="' + tabEsc(r.pPd ? 'było ' + r.pPd : '') + '" oninput="tabSet(' + i + ',\'pd\',this.value)" style="' + TAB_INP + '"></label>'
+        + '</div>'
+        + '<input type="text" value="' + tabEsc(r.uw) + '" placeholder="' + tabEsc(r.pUw ? 'Uwagi (poprzednio: ' + r.pUw + ')' : 'Uwagi') + '" oninput="tabSet(' + i + ',\'uw\',this.value)" style="' + TAB_INP + ';margin-top:6px">'
+        + '</div>';
+    } else {
+      const ok = !!r.spr;
+      h += '<div style="border:1px solid ' + (ok ? 'rgba(46,204,113,.5)' : 'var(--border)') + ';border-radius:10px;padding:8px;margin-bottom:8px;background:var(--surface2)">'
+        + '<div style="display:flex;gap:6px;align-items:center">' + nr
+        + '<input type="text" value="' + tabEsc(r.lok) + '" placeholder="Lokalizacja" oninput="tabSet(' + i + ',\'lok\',this.value)" style="' + TAB_INP + ';flex:1">'
+        + '<button onclick="tabToggleSpr(' + i + ')" title="Sprawdzono" style="flex-shrink:0;width:44px;height:38px;border-radius:8px;border:2px solid ' + (ok ? '#2ecc71' : 'var(--border)') + ';background:' + (ok ? '#2ecc71' : 'var(--dark)') + ';color:' + (ok ? '#fff' : 'var(--muted)') + ';font-size:20px;font-weight:800;cursor:pointer">' + (ok ? '✓' : '') + '</button>'
+        + xBtn + '</div>'
+        + '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'
+        + '<label style="flex:1;min-width:130px;font-size:10px;color:var(--muted)">Remont (data)<input type="date" value="' + tabEsc(r.rem) + '" onchange="tabSet(' + i + ',\'rem\',this.value);tabRender()" style="' + TAB_INP + '"></label>'
+        + '<label style="flex:1;min-width:110px;font-size:10px;color:var(--muted)">Stan<select onchange="tabSet(' + i + ',\'stan\',this.value);tabRender()" style="' + TAB_INP + '">'
+        + '<option value=""' + (!r.stan ? ' selected' : '') + '>—</option><option value="rem"' + (r.stan === 'rem' ? ' selected' : '') + '>Do remontu</option><option value="kas"' + (r.stan === 'kas' ? ' selected' : '') + '>Do kasacji</option></select></label>'
+        + '</div>'
+        + '<div style="font-size:11px;margin-top:3px;min-height:14px">' + tabRemInfo(r.rem) + '</div>'
+        + '<input type="text" value="' + tabEsc(r.uw) + '" placeholder="' + tabEsc(r.pUw ? 'Uwagi (poprzednio: ' + r.pUw + ')' : 'Uwagi') + '" oninput="tabSet(' + i + ',\'uw\',this.value)" style="' + TAB_INP + '">'
+        + '<details style="margin-top:6px"><summary style="font-size:11px;color:var(--muted);cursor:pointer">Wyposażenie: ' + tabEsc(r.wyp) + ' · ' + tabEsc(r.prod) + ' · ' + tabEsc(r.il) + ' szt.</summary>'
+        + '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'
+        + '<input type="text" value="' + tabEsc(r.wyp) + '" placeholder="Wyposażenie" oninput="tabSet(' + i + ',\'wyp\',this.value)" style="' + TAB_INP + ';flex:2;min-width:150px">'
+        + '<input type="text" value="' + tabEsc(r.prod) + '" placeholder="Producent" oninput="tabSet(' + i + ',\'prod\',this.value)" style="' + TAB_INP + ';flex:1;min-width:100px">'
+        + '<input type="text" inputmode="numeric" value="' + tabEsc(r.il) + '" placeholder="Ilość" oninput="tabSet(' + i + ',\'il\',this.value)" style="' + TAB_INP + ';flex:0 0 60px">'
+        + '</div></details>'
+        + '</div>';
+    }
+  });
+  if (!rows.length) h = '<div style="color:var(--muted);font-size:13px;padding:10px 2px">Brak pozycji. Wybierz obiekt (lista wczyta się z poprzedniego protokołu) albo dodaj pozycje ręcznie.</div>';
+  el.innerHTML = h;
+  tabRenderZest();
+}
+function tabRenderZest() {
+  const el = document.getElementById('tabZest'); if (!el) return;
+  const typ = tabTyp(); const rows = _tabStore[typ] || [];
+  if (typ === 'HYDR') { el.innerHTML = '<b>Hydrantów: ' + rows.length + '</b>'; return; }
+  const g = {}; const ord = [];
+  rows.forEach(function (r) {
+    const k = (r.wyp || '') + '|' + (r.prod || '');
+    if (!g[k]) { g[k] = { wyp: r.wyp || '', prod: r.prod || '', il: 0, rem: 0, kas: 0 }; ord.push(k); }
+    const n = parseInt(r.il, 10); g[k].il += isNaN(n) ? 1 : n;
+    if (r.stan === 'rem') g[k].rem++; if (r.stan === 'kas') g[k].kas++;
+  });
+  const spr = rows.filter(function (r) { return r.spr; }).length;
+  el.innerHTML = '<div style="margin-bottom:6px"><b>Sprawdzono ' + spr + ' z ' + rows.length + '</b></div>'
+    + ord.map(function (k) { const x = g[k]; return '<div style="padding:4px 0;border-top:1px solid var(--border)">' + tabEsc(x.wyp) + ' · ' + tabEsc(x.prod) + ' — <b>' + x.il + ' szt.</b>'
+      + (x.rem ? ' · do remontu: <b>' + x.rem + '</b>' : '') + (x.kas ? ' · do kasacji: <b>' + x.kas + '</b>' : '') + '</div>'; }).join('');
+}
+function tabSet(i, k, v) { const r = tabRows()[i]; if (!r) return; r[k] = v; _tabDirty[tabTyp()] = true; if (k === 'il' || k === 'wyp' || k === 'prod') tabRenderZest(); }
+function tabToggleSpr(i) { const r = tabRows()[i]; if (!r) return; r.spr = !r.spr; _tabDirty[tabTyp()] = true; tabRender(); }
+function tabAllSpr() {
+  const rows = tabRows(); if (!rows.length) return;
+  const wszystkie = rows.every(function (r) { return r.spr; });
+  rows.forEach(function (r) { r.spr = !wszystkie; });
+  _tabDirty[tabTyp()] = true; tabRender();
+}
+function tabAdd() {
+  const typ = tabTyp(); const rows = _tabStore[typ]; if (!rows) return;
+  rows.push(tabNowyWiersz(typ, rows[rows.length - 1])); _tabDirty[typ] = true; tabRender();
+  setTimeout(function () { const el = document.getElementById('tabRows'); const last = el && el.lastElementChild; const inp = last && last.querySelector('input'); if (inp) { try { inp.focus(); inp.scrollIntoView({ block: 'center' }); } catch (e) {} } }, 50);
+}
+function tabDel(i) {
+  const typ = tabTyp(); const rows = _tabStore[typ]; if (!rows || !rows[i]) return;
+  const r = rows[i];
+  const maDane = (r.lok || r.uw || r.ps || r.pd || r.spr || r.stan);
+  if (maDane && !confirm('Usunąć pozycję ' + (i + 1) + (r.lok ? ' („' + r.lok + '”)' : '') + '?')) return;
+  rows.splice(i, 1); _tabDirty[typ] = true; tabRender();
+}
+
+// ── dane do wysyłki / szkicu ──
+function tabGetPoz() {
+  const typ = tabTyp(); const rows = _tabStore[typ] || [];
+  return rows.filter(function (r) { return String(r.lok || '').trim() || r.spr || r.uw || r.ps || r.pd; }).map(function (r, i) {
+    const o = Object.assign({}, r); delete o.pUw; delete o.pPs; delete o.pPd;
+    o.lp = i + 1; return o;
+  });
+}
+function tabGetMeta() {
+  const g = function (id) { return ((document.getElementById(id) || {}).value || '').trim(); };
+  return { adres: g('tabAdres'), tabOd: g('tabOd'), tabDo: g('tabDo'), tabNastepny: g('tabNastepny'), tabUwagi: g('tabUwagi') };
+}
+function tabWynik(typ, poz) {
+  const z = poz.some(function (r) { return String(r.uw || '').trim() || (typ === 'GASN' && (r.stan === 'rem' || r.stan === 'kas')); });
+  return z ? 'Sprawny z uwagami' : 'Sprawny';
+}
+function tabReset() {
+  _tabStore.GASN = []; _tabStore.HYDR = []; _tabDirty.GASN = false; _tabDirty.HYDR = false; _tabLastOb = '';
+  ['tabAdres', 'tabOd', 'tabDo', 'tabNastepny', 'tabUwagi'].forEach(function (id) { const e = document.getElementById(id); if (e) e.value = ''; });
+}
+function tabPrzywroc(d) {   // z szkicu
+  if (!d || !isTabTyp(d.typ)) return;
+  _tabStore[d.typ] = tabParsePoz(d).map(function (r) { return Object.assign(tabNowyWiersz(d.typ), r); });
+  _tabDirty[d.typ] = true;
+  const set = function (id, v) { const e = document.getElementById(id); if (e) e.value = v || ''; };
+  set('tabAdres', d.adres); set('tabOd', d.tabOd); set('tabDo', d.tabDo); set('tabNastepny', d.tabNastepny); set('tabUwagi', d.tabUwagi);
+}
+function tabInit() {   // wołane z updateChecklist dla typów tabelarycznych
+  tabUstawOkres(false);
+  tabRender();
+  const ob = ((document.getElementById('obiekt') || {}).value || '').trim();
+  if (ob && !_tabStore[tabTyp()].length) tabAutofill(false);
+}
+
+// ── autouzupełnianie z poprzedniego protokołu tego obiektu ──
+function tabWybierzPoprzedni(lista, ob, typ) {
+  const n = tabNorm(ob);
+  const c = (lista || []).filter(function (p) { return p && p.typ === typ && tabNorm(p.obiekt) === n && tabParsePoz(p).length; });
+  c.sort(function (a, b) { return String(b.data || '').localeCompare(String(a.data || '')) || String(b.ts || b.wyslano || '').localeCompare(String(a.ts || a.wyslano || '')); });
+  return c[0] || null;
+}
+function tabLokalnyPoprzedni(typ, ob) {
+  return tabWybierzPoprzedni([].concat(protokoly || [], serverProtokoly || [], allProtokoly || []), ob, typ);
+}
+function tabWczytaj(prev) {
+  const typ = prev.typ; const poz = tabParsePoz(prev);
+  _tabStore[typ] = poz.map(function (r) {
+    if (typ === 'HYDR') return { lok: r.lok || '', dn: r.dn || '25', ps: '', pd: '', uw: '', pPs: r.ps || '', pPd: r.pd || '', pUw: r.uw || '' };
+    return { lok: r.lok || '', wyp: r.wyp || TAB_TYPY.GASN.wyp, prod: r.prod || TAB_TYPY.GASN.prod, il: r.il || '1',
+             spr: false, rem: r.rem || '', stan: '', uw: '', pUw: [tabStanTxt(r.stan), r.uw].filter(Boolean).join(' · ') };
+  });
+  _tabDirty[typ] = false;
+  const eA = document.getElementById('tabAdres'); if (eA && prev.adres && prev.adres !== '-') eA.value = prev.adres;
+  tabUstawOkres(true);
+  tabRender();
+  return poz.length;
+}
+let _tabAutoSeq = 0;
+let _tabLastOb = '';
+async function tabAutofill(force) {
+  const typ = tabTyp(); if (!isTabTyp(typ)) return;
+  const ob = ((document.getElementById('obiekt') || {}).value || '').trim(); if (!ob) return;
+  if (!force && _tabDirty[typ]) return;                 // nie nadpisuj tego, co już wpisano
+  const seq = ++_tabAutoSeq;
+  let prev = tabLokalnyPoprzedni(typ, ob);
+  if (!prev) {
+    const r = await ppJp({ protokolyObiektu: ob }, 9000);
+    if (seq !== _tabAutoSeq) return;
+    if (r && r.status === 'ok' && Array.isArray(r.protokoly)) prev = tabWybierzPoprzedni(r.protokoly, ob, typ);
+  }
+  if (seq !== _tabAutoSeq) return;
+  const ob2 = ((document.getElementById('obiekt') || {}).value || '').trim();
+  if (tabTyp() !== typ || tabNorm(ob2) !== tabNorm(ob)) return;     // w międzyczasie zmieniono obiekt/typ
+  if (force === false && _tabDirty[typ]) return;
+  if (!prev) {
+    if (force) { toast('ℹ️ Brak poprzedniego protokołu tego obiektu — wpisz pozycje ręcznie, następnym razem wczytają się same'); return; }
+    const klucz = typ + '|' + tabNorm(ob);
+    if (_tabLastOb === klucz && _tabStore[typ].length) return;   // ten sam obiekt, nic nowego
+    _tabLastOb = klucz;
+    _tabStore[typ] = [tabNowyWiersz(typ)]; tabRender();           // lista poprzedniego obiektu nie zostaje przy nowym
+    toast('ℹ️ Pierwszy protokół tego obiektu — wpisz pozycje, następnym razem wczytają się same');
+    return;
+  }
+  _tabLastOb = typ + '|' + tabNorm(ob);
+  if (force && _tabDirty[typ] && !confirm('Zastąpić wpisane pozycje listą z protokołu z ' + (prev.data || '?') + '?')) return;
+  const n = tabWczytaj(prev);
+  toast('📋 Wczytano ' + n + ' pozycji z protokołu z ' + (prev.data || '?'));
+}
+function tabObiektZmieniony() { if (isTabTyp(tabTyp())) tabAutofill(false); }
+
+// ── podgląd w Historii / Panelu ──
+function tabDetailHtml(p) {
+  const poz = tabParsePoz(p); const typ = p.typ;
+  const adr = (p.adres || p.lokalizacjaCentral || '').trim();
+  let h = '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.8">'
+    + (adr && adr !== '-' ? '<span style="color:var(--muted)">Adres:</span> ' + tabEsc(adr) + '<br>' : '')
+    + (p.tabOd || p.tabDo ? '<span style="color:var(--muted)">Okres:</span> od <b>' + tabEsc(p.tabOd || '…') + '</b> do <b>' + tabEsc(p.tabDo || '…') + '</b><br>' : '')
+    + (p.tabNastepny ? '<span style="color:var(--muted)">Następny przegląd:</span> <b>' + tabEsc(p.tabNastepny) + '</b>' : '')
+    + '</div>';
+  h += '<div style="font-weight:700;margin-bottom:8px;font-size:13px;color:var(--red2);text-transform:uppercase;letter-spacing:1px">' + (typ === 'HYDR' ? 'Hydranty (' + poz.length + ')' : 'Gaśnice (' + poz.length + ')') + '</div>';
+  if (!poz.length) return h + '<div style="color:var(--muted);font-size:13px">Brak pozycji w tym protokole.</div>';
+  h += poz.map(function (r, i) {
+    if (typ === 'HYDR') {
+      return '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:13px"><b>' + (i + 1) + '.</b> ' + tabEsc(r.lok) + ' <span style="color:var(--muted)">· DN ' + tabEsc(r.dn) + ' · stat. ' + tabEsc(r.ps || '–') + ' · dyn. ' + tabEsc(r.pd || '–') + ' bar</span>'
+        + (r.uw ? '<div style="color:#f39c12;font-size:12px">' + tabEsc(r.uw) + '</div>' : '') + '</div>';
+    }
+    const st = tabStanTxt(r.stan);
+    return '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:13px"><span>' + (r.spr ? '✅' : '▫️') + '</span> <b>' + (i + 1) + '.</b> ' + tabEsc(r.lok)
+      + ' <span style="color:var(--muted)">· ' + tabEsc(r.wyp) + (r.rem ? ' · remont ' + tabEsc(r.rem) : '') + '</span>'
+      + ((st || r.uw) ? '<div style="color:#f39c12;font-size:12px">' + tabEsc([st, r.uw].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>';
+  }).join('');
+  if (p.tabUwagi) h += '<div style="margin-top:10px;font-size:13px"><span style="color:var(--muted)">Uwagi przeglądu:</span> ' + tabEsc(p.tabUwagi) + '</div>';
+  return h;
+}
+
+// ===================== PDF: gaśnice i hydranty (wzór: formularz serwisowy) =====================
+function _pdfTabela(p) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', putOnlyUsedFonts: true });
+  const FONT = window._jspdfFontName || 'helvetica';
+  const typ = p.typ, W = 210, M = 10, TW = 190, BOTTOM = 276;
+  const poz = tabParsePoz(p);
+  const BLACK = [20, 20, 20], GRAY = [110, 110, 110], RED = [200, 30, 30], HEAD = [232, 232, 232];
+  let y = 14;
+
+  const txt = function (s, x, yy, o) { doc.text(pl(String(s == null ? '' : s)), x, yy, o); };
+  const setF = function (st, sz) { doc.setFont(FONT, st); doc.setFontSize(sz); doc.setTextColor(BLACK[0], BLACK[1], BLACK[2]); };
+  const fmtData = function (d) { return d || ''; };
+
+  const cols = typ === 'HYDR' ? [
+    { h: 'Lp.', w: 10, al: 'c', f: function (r, i) { return String(i + 1); } },
+    { h: 'Lokalizacja hydrantu', w: 74, f: function (r) { return r.lok || ''; } },
+    { h: 'DN', w: 16, al: 'c', f: function (r) { return r.dn || ''; } },
+    { h: 'Ciśnienie statyczne [bar]', w: 30, al: 'c', f: function (r) { return r.ps || ''; } },
+    { h: 'Ciśnienie dynamiczne [bar]', w: 30, al: 'c', f: function (r) { return r.pd || ''; } },
+    { h: 'Uwagi', w: 30, f: function (r) { return r.uw || ''; } },
+  ] : [
+    { h: 'Lokalizacja', w: 44, f: function (r) { return r.lok || ''; } },
+    { h: 'Wyposażenie', w: 44, f: function (r) { return r.wyp || ''; } },
+    { h: 'Producent', w: 22, f: function (r) { return r.prod || ''; } },
+    { h: 'Ilość', w: 11, al: 'c', f: function (r) { return r.il || ''; } },
+    { h: 'Spr.', w: 10, al: 'c', spr: true, f: function () { return ''; } },
+    { h: 'Remont', w: 21, al: 'c', f: function (r) { return fmtData(r.rem); } },
+    { h: 'Uwagi', w: 38, f: function (r) { return [tabStanTxt(r.stan), r.uw].filter(Boolean).join(' '); } },
+  ];
+
+  function tableHeader() {
+    const hh = typ === 'HYDR' ? 11 : 7;
+    doc.setFillColor(HEAD[0], HEAD[1], HEAD[2]); doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.3);
+    let x = M;
+    cols.forEach(function (c) {
+      doc.rect(x, y, c.w, hh, 'FD');
+      setF('bold', 8);
+      const lines = doc.splitTextToSize(pl(c.h), c.w - 2);
+      const ty = y + hh / 2 - ((lines.length - 1) * 3.2) / 2 + 1.1;
+      doc.text(lines, c.al === 'c' ? x + c.w / 2 : x + 1.5, ty, c.al === 'c' ? { align: 'center' } : undefined);
+      x += c.w;
+    });
+    y += hh;
+  }
+  function tick(cx, cy) {
+    doc.setDrawColor(RED[0], RED[1], RED[2]); doc.setLineWidth(0.5);
+    doc.lines([[1.3, 1.7], [2.6, -3.6]], cx - 2, cy);
+    doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.3);
+  }
+  function newPage() { doc.addPage(); y = 14; tableHeader(); }
+
+  // ── nagłówek dokumentu ──
+  setF('bold', 11); txt('Profi-Poż', M, y);
+  setF('normal', 8); doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]); txt('www.profi-poz.pl', M, y + 4.5);
+  setF('bold', 18);
+  if (typ === 'HYDR') {
+    txt('Protokół przeglądu hydrantów', W / 2, y + 16, { align: 'center' });
+    setF('normal', 11); txt('wewnętrznych – pomiar ciśnienia statycznego i dynamicznego', W / 2, y + 23, { align: 'center' });
+  } else {
+    txt('Formularz serwisowy', W / 2, y + 16, { align: 'center' });
+    setF('bold', 12); txt('przeglądu sprzętu ppoż', W / 2, y + 23, { align: 'center' });
+  }
+  y += 36;
+
+  setF('bold', 9); txt('Obiekt:', M, y);
+  setF('normal', 9.5);
+  const obL = doc.splitTextToSize(pl(String(p.obiekt || '').replace(/\s+/g, ' ')), 140);
+  doc.text(obL, M + 22, y); y += obL.length * 4.6;
+  const adr = (p.adres || p.lokalizacjaCentral || '').trim();
+  if (adr && adr !== '-') {
+    setF('bold', 9); txt('Adres:', M, y);
+    setF('normal', 9.5); const aL = doc.splitTextToSize(pl(adr), 140); doc.text(aL, M + 22, y); y += aL.length * 4.6;
+  }
+  y += 3;
+  setF('bold', 11);
+  const okres = (p.tabOd || p.tabDo) ? ('Przegląd za okres: od ' + (p.tabOd || '…') + ' do ' + (p.tabDo || '…')) : ('Przegląd z dnia ' + (p.data || ''));
+  txt(okres, W - M, y, { align: 'right' }); y += 8;
+
+  setF('normal', 8.5);
+  const kto = [p.serwisant || '', p.uprawnienia && p.uprawnienia !== '-' ? '(uprawn. ' + p.uprawnienia + ')' : ''].filter(Boolean).join(' ');
+  txt('Przegląd ustalił: ' + (kto || '…………………………') + '   (wykonawca)   i   ' + (p.przedstawiciel && p.przedstawiciel !== '-' ? p.przedstawiciel : '…………………………') + '   (zleceniodawca)', M, y);
+  txt('na dzień: ' + (p.data || '…………'), W - M, y, { align: 'right' }); y += 6;
+
+  // ── tabela pozycji ──
+  tableHeader();
+  poz.forEach(function (r, i) {
+    setF('normal', 8);
+    const cells = cols.map(function (c) { return doc.splitTextToSize(pl(c.f(r, i)), c.w - 2.5); });
+    const n = Math.max.apply(null, cells.map(function (l) { return Math.max(1, l.length); }));
+    const rh = Math.max(6.2, n * 3.7 + 2.4);
+    if (y + rh > BOTTOM) newPage();
+    let x = M;
+    cols.forEach(function (c, ci) {
+      doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.25); doc.rect(x, y, c.w, rh);
+      setF('normal', 8);
+      if (c.spr) { if (r.spr) tick(x + c.w / 2, y + rh / 2); }
+      else if (cells[ci].length) {
+        const ty = y + (rh - (cells[ci].length - 1) * 3.7) / 2 + 1.1;
+        doc.text(cells[ci], c.al === 'c' ? x + c.w / 2 : x + 1.3, ty, c.al === 'c' ? { align: 'center' } : undefined);
+      }
+      x += c.w;
+    });
+    y += rh;
+  });
+  y += 6;
+
+  // ── zestawienie (gaśnice) ──
+  if (typ === 'GASN') {
+    const g = {}, ord = [];
+    poz.forEach(function (r) {
+      const k = (r.wyp || '') + '|' + (r.prod || '');
+      if (!g[k]) { g[k] = { wyp: r.wyp || '', prod: r.prod || '', il: 0, rem: 0, kas: 0 }; ord.push(k); }
+      const n = parseInt(r.il, 10); g[k].il += isNaN(n) ? 1 : n;
+      if (r.stan === 'rem') g[k].rem++; if (r.stan === 'kas') g[k].kas++;
+    });
+    const zc = [{ h: 'Wyposażenie', w: 80 }, { h: 'Producent', w: 40 }, { h: 'Ilość', w: 20, al: 'c' }, { h: 'Remont', w: 25, al: 'c' }, { h: 'Kasacja', w: 25, al: 'c' }];
+    if (y + 12 + ord.length * 7 > BOTTOM) { doc.addPage(); y = 14; }
+    setF('bold', 9); txt('Zestawienie:', M, y); y += 3;
+    let x = M; doc.setFillColor(HEAD[0], HEAD[1], HEAD[2]); doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.3);
+    zc.forEach(function (c) { doc.rect(x, y, c.w, 7, 'FD'); setF('bold', 8); txt(c.h, c.al === 'c' ? x + c.w / 2 : x + 1.5, y + 4.7, c.al === 'c' ? { align: 'center' } : undefined); x += c.w; });
+    y += 7;
+    ord.forEach(function (k) {
+      const r = g[k]; x = M;
+      const vals = [r.wyp, r.prod, String(r.il), r.rem ? String(r.rem) : '', r.kas ? String(r.kas) : ''];
+      zc.forEach(function (c, ci) { doc.setLineWidth(0.25); doc.rect(x, y, c.w, 7); setF('normal', 8.5); txt(vals[ci], c.al === 'c' ? x + c.w / 2 : x + 1.5, y + 4.7, c.al === 'c' ? { align: 'center' } : undefined); x += c.w; });
+      y += 7;
+    });
+    y += 5;
+  }
+  if (p.tabUwagi && String(p.tabUwagi).trim() && p.tabUwagi !== '-') {
+    const uL = doc.splitTextToSize(pl(String(p.tabUwagi)), TW - 38);
+    if (y + uL.length * 4.4 + 6 > BOTTOM) { doc.addPage(); y = 14; }
+    setF('bold', 9); txt('Uwagi przeglądu:', M, y); setF('normal', 9); doc.text(uL, M + 36, y); y += uL.length * 4.4 + 4;
+  }
+
+  // ── stopka dokumentu: następny przegląd i podpisy ──
+  if (y + 52 > BOTTOM + 8) { doc.addPage(); y = 14; }
+  y += 6;
+  setF('normal', 9);
+  txt('Następny przegląd: ' + (p.tabNastepny && p.tabNastepny !== '-' ? p.tabNastepny : '………………………………'), M, y);
+  y += 22;
+  doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.2);
+  doc.setLineDashPattern([0.6, 1.2], 0); doc.line(M + 60, y, M + 112, y); doc.line(M + 128, y, M + 190, y); doc.setLineDashPattern([], 0);
+  setF('normal', 7.5); doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+  txt('Wykonawca', M + 86, y + 3.5, { align: 'center' }); txt('(pieczątka i czytelny podpis)', M + 86, y + 7, { align: 'center' });
+  txt('Zleceniodawca', M + 159, y + 3.5, { align: 'center' }); txt('(pieczątka i czytelny podpis)', M + 159, y + 7, { align: 'center' });
+  y += 18;
+  setF('normal', 9); txt('Dane do programu wprowadził ……………………………', M, y);
+  doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]); setF('normal', 7.5); txt('(czytelny podpis i data)', M + 52, y + 4);
+
+  // ── numeracja stron ──
+  const N = doc.getNumberOfPages();
+  for (let i = 1; i <= N; i++) {
+    doc.setPage(i);
+    doc.setDrawColor(150, 150, 150); doc.setLineWidth(0.2); doc.line(M, 285, W - M, 285);
+    setF('normal', 7.5); doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+    txt('Profi-Poż · ' + (p.obiekt ? String(p.obiekt).replace(/\s+/g, ' ').slice(0, 70) : ''), M, 289);
+    txt('Strona ' + i + ' / ' + N, W - M, 289, { align: 'right' });
+  }
+  const nazwa = String(p.obiekt || 'obiekt').replace(/\s+/g, ' ').replace(/[^\wąćęłńóśźżĄĆĘŁŃÓŚŹŻ \-.]/g, '').trim().slice(0, 50).replace(/ /g, '_');
+  doc.save('Protokol_' + (typ === 'HYDR' ? 'Hydranty' : 'Gasnice') + '_' + nazwa + '_' + (p.data || '') + '.pdf');
+  toast('✅ PDF gotowy');
+}
+
 function updateChecklist() {
   const typ    = document.getElementById('typInstalacji').value;
   const rodzaj = document.getElementById('rodzajPrzegladu').value;
   const allItems = (getCL()[typ] || getCL()['Inne'] || CL[typ] || CL.Inne);
 
   const isDSG     = typ === 'DSG';
-  const isAwaryjny = rodzaj === 'awaryjny';
+  const isTab     = isTabTyp(typ);
+  const isAwaryjny = rodzaj === 'awaryjny' && !isTab;
   const fieldWynik = document.getElementById('fieldWynik');
   const cardSerwis = document.getElementById('cardSerwis');
   const cardCl     = document.getElementById('cardChecklist');
   const cardDSG    = document.getElementById('cardDSG');
 
-  if (fieldWynik) fieldWynik.style.display = isAwaryjny ? 'none' : '';
+  if (fieldWynik) fieldWynik.style.display = (isAwaryjny || isTab) ? 'none' : '';
+  const _cardTab = document.getElementById('cardTab'); if (_cardTab) _cardTab.style.display = isTab ? '' : 'none';
+  const _mc = document.getElementById('modelCentrali'), _lc = document.getElementById('lokalizacjaCentral');
+  const _mr = _mc && _mc.closest('.row2'), _lf = _lc && _lc.closest('.field');
+  if (_mr) _mr.style.display = isTab ? 'none' : ''; if (_lf) _lf.style.display = isTab ? 'none' : '';
   if (cardSerwis) cardSerwis.style.display  = isAwaryjny ? '' : 'none';
-  if (cardCl)     cardCl.style.display      = (isAwaryjny || isDSG) ? 'none' : '';
+  if (cardCl)     cardCl.style.display      = (isAwaryjny || isDSG || isTab) ? 'none' : '';
   if (cardDSG)    cardDSG.style.display     = isDSG ? '' : 'none';
 
   if (isDSG) {
@@ -1585,6 +2066,13 @@ function updateChecklist() {
     document.getElementById('checklistContainer').innerHTML = '';
     updProg();
     dsgRenderTabela();
+    return;
+  }
+  if (isTab) {
+    cs = {};
+    document.getElementById('checklistContainer').innerHTML = '';
+    updProg();
+    tabInit();
     return;
   }
 
@@ -1672,17 +2160,19 @@ function updProg() {
 
 // ===================== SAVE =====================
 function getForm() {
+  const _tt = document.getElementById('typInstalacji').value, _tab = isTabTyp(_tt);
+  const _poz = _tab ? tabGetPoz() : null, _tm = _tab ? tabGetMeta() : {};
   return {
     id: Date.now(),
-    typ: document.getElementById('rodzajPrzegladu').value === 'awaryjny'
+    typ: (document.getElementById('rodzajPrzegladu').value === 'awaryjny' && !_tab)
       ? 'awaryjny'
       : document.getElementById('typInstalacji').value,
     typInstalacji: document.getElementById('typInstalacji').value,
-    rodzaj: document.getElementById('rodzajPrzegladu').value,
+    rodzaj: (_tab && document.getElementById('rodzajPrzegladu').value === 'awaryjny') ? 'przeglad' : document.getElementById('rodzajPrzegladu').value,
     obiekt: document.getElementById('obiekt').value,
     modelCentrali: document.getElementById('modelCentrali').value,
     iloscCentral: document.getElementById('iloscCentral').value,
-    lokalizacjaCentral: document.getElementById('lokalizacjaCentral').value,
+    lokalizacjaCentral: _tab ? (_tm.adres || '') : document.getElementById('lokalizacjaCentral').value,
     data: document.getElementById('dataPrzegladu').value,
     serwisant: document.getElementById('serwisant').value,
     uprawnienia: (document.getElementById('uprawnienia')||{}).value||'',
@@ -1695,7 +2185,7 @@ function getForm() {
     uwagiInwestora: document.getElementById('uwagiInwestora').value,
     infoKolejnySerwis: document.getElementById('infoKolejnySerwis').value,
     photos: photos.map(p => p.data),
-    wynik: document.getElementById('rodzajPrzegladu').value === 'awaryjny' ? '' : document.getElementById('wynikPrzegladu').value,
+    wynik: _tab ? tabWynik(_tt, _poz) : (document.getElementById('rodzajPrzegladu').value === 'awaryjny' ? '' : document.getElementById('wynikPrzegladu').value),
     serwisOsoby: (document.getElementById('serwisOsoby')||{}).value||'',
     serwisCzas: (document.getElementById('serwisCzas')||{}).value||'',
     serwisDojazd: (document.getElementById('serwisDojazd')||{}).value||'',
@@ -1707,6 +2197,8 @@ function getForm() {
     dsgDetektory: document.getElementById('typInstalacji').value === 'DSG' ? dsgGetDane() : null,
     dsgUwagi: (document.getElementById('dsgUwagi')||{}).value || '',
     dsgNastepnaKontrola: (document.getElementById('dsgNastepnaKontrola')||{}).value || '',
+    // Gaśnice / Hydranty — rozpiska pozycji
+    tabPoz: _poz, adres: _tm.adres || '', tabOd: _tm.tabOd || '', tabDo: _tm.tabDo || '', tabNastepny: _tm.tabNastepny || '', tabUwagi: _tm.tabUwagi || '',
   };
 }
 
@@ -1714,7 +2206,8 @@ function valid(d) {
   if (!d.obiekt) { toast('⚠️ Podaj nazwę obiektu!',1); return false; }
   maybeSaveObiektToServer(d);
   if (!d.serwisant) { toast('⚠️ Podaj imię serwisanta!',1); return false; }
-  if (d.rodzaj !== 'awaryjny' && d.typ !== 'DSG' && !d.wynik) {
+  if (isTabTyp(d.typ) && (!d.tabPoz || !d.tabPoz.length)) { toast('⚠️ Dodaj przynajmniej jedną pozycję (wpisz lokalizację)!',1); return false; }
+  if (d.rodzaj !== 'awaryjny' && d.typ !== 'DSG' && !isTabTyp(d.typ) && !d.wynik) {
     toast('⚠️ Wybierz wynik przeglądu!',1);
     document.getElementById('wynikPrzegladu').focus();
     return false;
@@ -1805,7 +2298,9 @@ function loadDraft(draftId) {
   set('serwisOsoby', d.serwisOsoby);
   set('serwisCzas', d.serwisCzas);
   set('serwisDojazd', d.serwisDojazd);
+  tabPrzywroc(d);
   updateChecklist();
+  if (isTabTyp(d.typ)) tabRender();
   if (d.checklist) Object.entries(d.checklist).forEach(([id, val]) => { if(val) setSt(id, val); });
   if (d.photos && d.photos.length) { photos = d.photos.map(src => ({data:src})); renderPhotos(); }
   // Usuń załadowany szkic z listy
@@ -1825,6 +2320,77 @@ function deleteDraft(draftId) {
   else { document.getElementById('draftsModal').remove(); toast('🗑️ Szkic usunięty'); }
 }
 
+// ===================== WYSYŁKA / EDYCJA V2: pomocnicze =====================
+function ppUid() {
+  try { if (crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g,'').slice(0,24); } catch(e) {}
+  return 'u' + Date.now().toString(36) + Math.floor(Math.random()*1e12).toString(36);
+}
+function ppJp(params, ms) {
+  return new Promise(function(resolve) {
+    const url = localStorage.getItem('serverUrl') || ''; if (!url) { resolve(null); return; }
+    const cb = 'cb_pp_' + Date.now() + '_' + Math.floor(Math.random()*1e6); let done = false, tm;
+    const sc = document.createElement('script');
+    const fin = function(v) { if (done) return; done = true; clearTimeout(tm); try { delete window[cb]; } catch(e) { window[cb] = undefined; } if (sc.parentNode) sc.parentNode.removeChild(sc); resolve(v); };
+    tm = setTimeout(function(){ fin(null); }, ms || 10000);
+    window[cb] = function(r) { fin(r || null); }; sc.onerror = function(){ fin(null); };
+    const q = Object.keys(params).map(function(k){ return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+    sc.src = url + (url.indexOf('?') < 0 ? '?' : '&') + q + '&callback=' + cb;
+    document.body.appendChild(sc);
+  });
+}
+// większe dane: porcje base64url, potem zatwierdzenie z operacją (edit)
+async function ppBigSend(op, payload) {
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const sid = 'e' + Date.now().toString(36) + Math.floor(Math.random()*1e6).toString(36), chunks = [];
+  for (let i = 0; i < b64.length; i += 2800) chunks.push(b64.slice(i, i + 2800));
+  for (let i = 0; i < chunks.length; i++) {
+    let r = null;
+    for (let t = 0; t < 2 && !(r && r.ok); t++) r = await ppJp({ big:'chunk', sid:sid, i:i, d:chunks[i] }, 12000);
+    if (!r || !r.ok) return r || { ok:0, powod:'siec' };
+  }
+  return (await ppJp({ big:'commit', sid:sid, k:chunks.length, op:op }, 25000)) || { ok:0, powod:'siec' };
+}
+// czy protokół o tym uid jest już w arkuszu (kilka prób — arkusz bywa chwilę w tyle)
+async function ppPotwierdzUid(d, proby) {
+  const waits = proby || [1200, 2500, 4500];
+  for (let i = 0; i < waits.length; i++) {
+    await new Promise(function(r){ setTimeout(r, waits[i]); });
+    const r = await ppJp({ uidCheck: d.uid, typ: d.typ || '' }, 9000);
+    if (r && r.ok && r.exists) return true;
+  }
+  return false;
+}
+async function ppWeryfikujWysylke(d, cicho) {
+  if (!d || !d.uid) return false;
+  const ok = await ppPotwierdzUid(d);
+  const i = protokoly.findIndex(function(x){ return String(x.id) === String(d.id); });
+  if (ok) {
+    if (i >= 0) { delete protokoly[i]._niepotw; localStorage.setItem(SK, JSON.stringify(protokoly)); }
+    delete d._niepotw;
+    if (!cicho) toast('☁️ Potwierdzono w arkuszu');
+  } else if (!cicho) toast('⚠️ Nie potwierdzono wysyłki — protokół jest tylko w tym telefonie. Otwórz go w Historii i wybierz „Wyślij ponownie”.', 1);
+  if (typeof renderHistory === 'function') renderHistory();
+  if (typeof updateBadge === 'function') updateBadge();
+  return ok;
+}
+async function ponowWysylke(id) {
+  const d = protokoly.find(function(x){ return String(x.id) === String(id); });
+  if (!d) return;
+  if (!d.uid) { d.uid = ppUid(); localStorage.setItem(SK, JSON.stringify(protokoly)); }
+  const url = localStorage.getItem('serverUrl'); if (!url) { toast('⚠️ Brak URL serwera.', 1); return; }
+  if (typeof authPreSend === 'function') { const ok = await authPreSend(); if (!ok) { toast('🔒 Brak autoryzacji — nie wysłano.', 1); return; } }
+  toast('📤 Wysyłam ponownie...');
+  try {
+    const dSend = Object.assign({}, d, { photos: [] }); delete dSend._niepotw;
+    if (dSend.dsgDetektory && Array.isArray(dSend.dsgDetektory)) dSend.dsgDetektory = JSON.stringify(dSend.dsgDetektory);
+    if (dSend.tabPoz && Array.isArray(dSend.tabPoz)) dSend.tabPoz = JSON.stringify(dSend.tabPoz);
+    await fetch(url, { method:'POST', mode:'no-cors', headers:{ 'Content-Type':'text/plain' }, body: JSON.stringify(dSend) });
+  } catch(e) { toast('❌ Brak połączenia — spróbuj ponownie.', 1); return; }
+  const ok = await ppWeryfikujWysylke(d, true);
+  toast(ok ? '✅ Wysłano — protokół jest w arkuszu' : '⚠️ Nadal nie widać w arkuszu. Spróbuj za chwilę.', ok ? 0 : 1);
+  if (ok) { closeModal(); }
+}
+
 async function zapiszIPrzeslij() {
   const d = getForm();
   if (!valid(d)) return;
@@ -1841,11 +2407,13 @@ async function zapiszIPrzeslij() {
 
   toast('📤 Wysyłanie na Google Drive...');
   try {
+    d.uid = d.uid || ppUid();           // stały identyfikator: ta sama wysyłka dwa razy nie robi dubla w arkuszu
     const dSend = {...d, photos:[]};
     // dsgDetektory serializujemy do JSON stringa żeby GAS nie dostał [object Object]
     if (dSend.dsgDetektory && Array.isArray(dSend.dsgDetektory)) {
       dSend.dsgDetektory = JSON.stringify(dSend.dsgDetektory);
     }
+    if (dSend.tabPoz && Array.isArray(dSend.tabPoz)) dSend.tabPoz = JSON.stringify(dSend.tabPoz);
     const bodyStr = JSON.stringify(dSend);
 
     // Próbuj POST (no-cors) — obsługuje duże dane bez limitu URL
@@ -1872,18 +2440,21 @@ async function zapiszIPrzeslij() {
     }
 
     d.viewUrl = viewUrl;
+    d._niepotw = true;                  // dopóki serwer nie potwierdzi uid
     protokoly.push(d);
     localStorage.setItem(SK, JSON.stringify(protokoly));
     localStorage.removeItem(SK_DRAFT);
     const _drafts2 = JSON.parse(localStorage.getItem(SK_DRAFTS)||'[]').filter(x=>!x._auto);
     localStorage.setItem(SK_DRAFTS, JSON.stringify(_drafts2));
-    toast('✅ Wysłano na Google Drive!');
+    toast('📤 Wysłano — sprawdzam w arkuszu…');
     updateBadge(); resetForm();
+    ppWeryfikujWysylke(d);
   } catch(e) {
+    d._niepotw = true;
     protokoly.push(d);
     localStorage.setItem(SK, JSON.stringify(protokoly));
     localStorage.removeItem(SK_DRAFT);
-    toast('❌ Błąd. Zapisano lokalnie.');
+    toast('❌ Błąd wysyłki. Zapisano lokalnie — w Historii wybierz „Wyślij ponownie”.', 1);
     updateBadge(); resetForm();
   }
 }
@@ -1940,6 +2511,7 @@ function resetForm() {
   const dsgU = document.getElementById('dsgUwagi'); if(dsgU) dsgU.value = '';
   const dsgN = document.getElementById('dsgNastepnaKontrola'); if(dsgN) dsgN.value = '';
   _dsgCount = 8;
+  tabReset();
   // Auto-resize textarea
   if (window._autoResizeAll) window._autoResizeAll();
   updateChecklist();
@@ -2067,8 +2639,7 @@ function showDetailProto(p) {
       ${p.iloscCentral ? ` &nbsp;·&nbsp; <span style="color:var(--muted)">Ilość:</span> <b>${p.iloscCentral}</b>` : ''}
       ${p.lokalizacjaCentral ? `<br><span style="color:var(--muted)">Lokalizacja:</span> ${p.lokalizacjaCentral}` : ''}
     </div>` : '<div style="margin-bottom:16px"></div>'}
-    <div style="font-weight:700;margin-bottom:10px;font-size:13px;color:var(--red2);text-transform:uppercase;letter-spacing:1px">Lista kontrolna</div>
-    ${chk}
+    ${isTabTyp(p.typ) ? tabDetailHtml(p) : ('<div style="font-weight:700;margin-bottom:10px;font-size:13px;color:var(--red2);text-transform:uppercase;letter-spacing:1px">Lista kontrolna</div>' + chk)}
     <div style="margin-top:14px"><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">Usterki</div><div style="font-size:13px;line-height:1.6">${p.usterki||'-'}</div></div>
     <div style="margin-top:14px"><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">Zalecenia do uszkodzeń</div><div style="font-size:13px;line-height:1.6">${p.zalecenia||'-'}</div></div>
     <div style="margin-top:14px"><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">Nieprawidłowości</div><div style="font-size:13px;line-height:1.6">${p.nieprawidlowosci||'-'}</div></div>
@@ -2093,6 +2664,10 @@ function showDetailProto(p) {
       (p.firmaObiektu ? 'Firma obiektu: <b style="color:var(--text)">' + p.firmaObiektu + '</b><br>' : '') +
       (p.uprawnieniaPrzedst ? 'Nr uprawnień: <b style="color:var(--text)">' + p.uprawnieniaPrzedst + '</b>' : '') +
       '</div>' : ''}
+    ${p._niepotw ? `<div style="margin-top:14px;background:rgba(241,196,15,.1);border:1px solid rgba(241,196,15,.45);border-radius:10px;padding:10px 12px">
+      <div style="font-size:13px;font-weight:700;color:#f1c40f;margin-bottom:6px">⚠️ Nie potwierdzono wysyłki do arkusza</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Protokół jest tylko w tym telefonie. Ponowna wysyłka nie zrobi dubla.</div>
+      <button class="btn btn-red" style="margin:0;width:100%" onclick="ponowWysylke('${p.id}')">📤 Wyślij ponownie</button></div>` : ''}
     <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-red" style="flex:1;margin:0;min-width:80px" onclick="biuroAction('excel', window._currentDetailProto?.id || '${p.id}')">📊 Excel</button>
       <button class="btn btn-ghost" style="flex:1;margin:0;min-width:80px;color:#e67e22;border-color:#e67e22" onclick="generatePDFCurrent()">🖨️ PDF</button>
@@ -2208,8 +2783,10 @@ function usunSerwisantPin(idx) {
 function edytujProtokol() {
   const p = window._currentDetailProto;
   if (!p) return;
+  if (isTabTyp(p.typ)) { toast('ℹ️ Edycja gaśnic i hydrantów po wysłaniu jeszcze nie jest dostępna — popraw wysyłając nowy protokół', 1); return; }
   // Zalogowany profil (kod w pamięci urządzenia): bez PIN-u, edycja podpisana nazwą profilu
   if (typeof authCanEdit === 'function' && authCanEdit()) { _pokazFormularzEdycji(p, authNazwa()); return; }
+  if (window._auth && window._auth.ok) { toast('🔒 Brak uprawnień do edycji protokołów — poproś administratora', 1); return; }
   // Brak profilu na urządzeniu: dotychczasowy PIN
   _showEdycjaPinModal(p);
 }
@@ -2405,121 +2982,147 @@ function _pokazFormularzEdycji(p, kto) {
     t.style.height = 'auto';
     t.style.height = (t.scrollHeight + 2) + 'px';
   });
+  _edPodlaczWygode(p);
 }
 
-function _zapiszEdycje(protoId, kto) {
-  const p = window._currentDetailProto;
-  if (!p) return;
+const ED_POLA = ['obiekt','modelCentrali','iloscCentral','lokalizacjaCentral','wynik','usterki','zalecenia','nieprawidlowosci','zalecenieNieprawidl','infoKolejnySerwis','adnotacjeBiuro','uwagiInwestora'];
+const ED_LABELS = {obiekt:'Obiekt',modelCentrali:'Model',iloscCentral:'Ilość central',lokalizacjaCentral:'Lokalizacja',
+  wynik:'Wynik',usterki:'Usterki',zalecenia:'Zalecenia',nieprawidlowosci:'Nieprawidłowości',zalecenieNieprawidl:'Zalecenie',
+  infoKolejnySerwis:'Info serwis',adnotacjeBiuro:'Adnotacje biuro',uwagiInwestora:'Uwagi inwestora'};
+let _edBusy = false;
 
-  // Zbierz wartości — traktuj "-" i "—" jako pusty string przy porównaniu
-  const zmiany = {};
-  const poprzedie = {};
-  document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => {
-    const key = el.dataset.key;
-    const nowaWart = el.value.trim();
-    // Normalizuj starą wartość — "-" z GAS traktuj jako ""
-    let staraRaw = p[key] !== undefined ? p[key] : '';
-    if (staraRaw === '-' || staraRaw === '—') staraRaw = '';
-    const staraWart = String(staraRaw).trim();
-    if (nowaWart !== staraWart) {
-      zmiany[key] = nowaWart;
-      poprzedie[key] = staraWart;
+function _edDraftKey(p) { return 'pp_ed_draft_' + String(p.id); }
+function _edDraftSave() {
+  const p = window._currentDetailProto; if (!p) return;
+  const d = { v:{}, chk:{}, opis:(document.getElementById('edycjaOpis')||{}).value||'', t:Date.now() };
+  document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => { d.v[el.dataset.key] = el.value; });
+  document.querySelectorAll('[data-chk-id]').forEach(c => { d.chk[c.dataset.chkId] = c.dataset.chkVal || ''; });
+  try { localStorage.setItem(_edDraftKey(p), JSON.stringify(d)); } catch(e) {}
+}
+function _edDraftRestore(p) {
+  let d = null; try { d = JSON.parse(localStorage.getItem(_edDraftKey(p)) || 'null'); } catch(e) {}
+  if (!d || !d.v) return false;
+  document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => { if (d.v[el.dataset.key] !== undefined) el.value = d.v[el.dataset.key]; });
+  document.querySelectorAll('[data-chk-id]').forEach(c => {
+    const want = d.chk && d.chk[c.dataset.chkId]; const cur = c.dataset.chkVal || '';
+    if (want !== undefined && want !== cur) {
+      const btn = want ? c.querySelector('button[onclick*="\'' + want + '\'"]') : c.querySelector('button[onclick*="\'' + cur + '\'"]');
+      if (btn) edycjaChkSet(c.dataset.chkId, want || cur, btn);   // klik na aktywny przycisk = wyczyszczenie
     }
   });
-
-  // Zbierz zmiany checklisty
-  const nowaChecklist = Object.assign({}, p.checklist || {});
-  let chkZmiany = [];
-  document.querySelectorAll('[data-chk-id]').forEach(container => {
-    const id = container.dataset.chkId;
-    const val = container.dataset.chkVal || '';
-    const stara = (p.checklist || {})[id] || '';
-    if (val !== stara) {
-      nowaChecklist[id] = val || undefined;
-      if (!val) delete nowaChecklist[id];
-      const labels = {ok:'OK', fail:'BŁĄD', na:'N/D', '':'brak'};
-      chkZmiany.push(id + ': ' + (labels[stara]||stara) + '→' + (labels[val]||val));
-    }
-  });
-  if (chkZmiany.length) {
-    zmiany.checklist = nowaChecklist;
-    poprzedie.checklist = p.checklist;
+  const o = document.getElementById('edycjaOpis'); if (o && d.opis) o.value = d.opis;
+  document.querySelectorAll('#edycjaInputy textarea').forEach(t => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; });
+  return true;
+}
+function _edPodlaczWygode(p) {
+  // lista obiektów z _OBIEKTY: wybór dokładnej nazwy zamiast ręcznego wpisywania
+  const rows = (typeof _biuroKatRows === 'function' ? _biuroKatRows() : []);
+  const names = []; const seen = {};
+  rows.forEach(o => { const n = (o.obiekt||'').trim(); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; names.push(n); } });
+  names.sort((a,b) => a.localeCompare(b,'pl'));
+  const ta = document.querySelector('#edycjaInputy [data-key="obiekt"]');
+  if (ta && names.length) {
+    ta.insertAdjacentHTML('afterend', '<select id="edObiektPick" style="width:100%;margin-top:6px;background:var(--dark);border:1px solid #6495ed;border-radius:8px;color:var(--text);font-size:13px;padding:8px 10px"><option value="">📋 Wybierz obiekt z listy…</option>' +
+      names.map(n => '<option value="' + encodeURIComponent(n) + '">' + _biuroEsc(n) + '</option>').join('') + '</select>');
+    document.getElementById('edObiektPick').addEventListener('change', function() {
+      if (!this.value) return;
+      ta.value = decodeURIComponent(this.value); ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px';
+      this.value = ''; _edDraftSave();
+    });
   }
+  const box = document.getElementById('edycjaFormModal');
+  box.addEventListener('input', _edDraftSave);
+  box.addEventListener('click', function(e) { if (e.target.closest && e.target.closest('[data-chk-id]')) setTimeout(_edDraftSave, 0); });
+  if (_edDraftRestore(p)) toast('📝 Przywrócono niezapisane zmiany z poprzedniej edycji');
+  window._edEditId = 'ed' + Date.now().toString(36) + Math.floor(Math.random()*1e9).toString(36);
+}
 
-  const opis = document.getElementById('edycjaOpis')?.value.trim() || 'Edycja danych';
+async function _zapiszEdycje(protoId, kto) {
+  const p = window._currentDetailProto;
+  if (!p || _edBusy) return;
 
-  if (!Object.keys(zmiany).length) {
+  // tylko pola, które naprawdę się zmieniły ("-" z serwera = puste)
+  const zmiany = {}, poprzednie = {};
+  document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => {
+    const key = el.dataset.key; if (ED_POLA.indexOf(key) < 0) return;
+    const nowa = el.value.trim();
+    let stara = p[key] !== undefined ? p[key] : ''; if (stara === '-' || stara === '—') stara = '';
+    stara = String(stara).trim();
+    if (nowa !== stara) { zmiany[key] = nowa; poprzednie[key] = stara; }
+  });
+  // tylko zmienione punkty listy kontrolnej
+  const chkZm = {}, nowaChk = Object.assign({}, p.checklist || {}), chkOpis = [];
+  document.querySelectorAll('[data-chk-id]').forEach(c => {
+    const id = c.dataset.chkId, val = c.dataset.chkVal || '', stara = (p.checklist || {})[id] || '';
+    if (val !== stara) {
+      chkZm[id] = val; if (val) nowaChk[id] = val; else delete nowaChk[id];
+      const L = {ok:'OK', fail:'BŁĄD', na:'N/D', '':'brak'}; chkOpis.push(id + ': ' + (L[stara]||stara) + '→' + (L[val]||val));
+    }
+  });
+  const maChk = Object.keys(chkZm).length > 0;
+  if (!Object.keys(zmiany).length && !maChk) {
     toast('ℹ️ Brak zmian do zapisania');
+    try { localStorage.removeItem(_edDraftKey(p)); } catch(e) {}
     document.getElementById('edycjaFormModal').remove();
     return;
   }
 
-  // Przygotuj wpis historii
+  const opis = document.getElementById('edycjaOpis')?.value.trim() || 'Edycja danych';
   const now = new Date();
   const kiedy = now.toLocaleDateString('pl') + ' ' + now.toLocaleTimeString('pl', {hour:'2-digit',minute:'2-digit'});
-  const opisZmian = Object.keys(zmiany).map(k => {
-    const labels = {obiekt:'Obiekt',modelCentrali:'Model',lokalizacjaCentral:'Lokalizacja',
-      wynik:'Wynik',usterki:'Usterki',zalecenia:'Zalecenia',
-      nieprawidlowosci:'Nieprawidłowości',zalecenieNieprawidl:'Zalecenie',
-      infoKolejnySerwis:'Info serwis',adnotacjeBiuro:'Adnotacje biuro',uwagiInwestora:'Uwagi inwestora'};
-    return (labels[k]||k) + ': "' + (poprzedie[k]||'—') + '" → "' + zmiany[k] + '"';
-  }).join('; ');
-
+  const opisZmian = Object.keys(zmiany).map(k => (ED_LABELS[k]||k) + ': "' + (poprzednie[k]||'—') + '" → "' + zmiany[k] + '"').join('; ')
+    + (maChk ? (Object.keys(zmiany).length ? '; ' : '') + 'Lista kontrolna: ' + chkOpis.join(', ') : '');
   const historiaWpis = { kto, kiedy, opis: opis + (opisZmian ? ' [' + opisZmian + ']' : '') };
 
-  // Zaktualizuj protokół
-  const zaktualizowany = Object.assign({}, p, zmiany);
-  if (!zaktualizowany._historia) zaktualizowany._historia = [];
-  zaktualizowany._historia.unshift(historiaWpis);
+  const lokalnie = () => {
+    const zaktualizowany = Object.assign({}, p, zmiany);
+    if (maChk) zaktualizowany.checklist = nowaChk;
+    zaktualizowany._historia = [historiaWpis].concat(p._historia || []);
+    const idx = protokoly.findIndex(x => String(x.id) === String(p.id));
+    if (idx >= 0) protokoly[idx] = zaktualizowany; else protokoly.push(zaktualizowany);
+    localStorage.setItem(SK, JSON.stringify(protokoly));
+    const aidx = allProtokoly.findIndex(x => String(x.id) === String(p.id));
+    if (aidx >= 0) allProtokoly[aidx] = zaktualizowany; else allProtokoly.unshift(zaktualizowany);
+    window._currentDetailProto = zaktualizowany;
+    try { localStorage.removeItem(_edDraftKey(p)); } catch(e) {}
+    document.getElementById('edycjaFormModal')?.remove();
+    renderHistory(); updateBadge();
+    setTimeout(() => showDetailProto(zaktualizowany), 300);
+  };
 
-  // Zapisz lokalnie — jeśli nie ma w protokoly, dodaj
-  const idx = protokoly.findIndex(x => String(x.id) === String(p.id));
-  if (idx >= 0) {
-    protokoly[idx] = zaktualizowany;
-  } else {
-    // Protokół serwerowy — dodaj do lokalnych żeby edycja była widoczna
-    protokoly.push(zaktualizowany);
-  }
-  localStorage.setItem(SK, JSON.stringify(protokoly));
+  // protokół jeszcze nieobecny w arkuszu: zmiana tylko lokalnie, wyślij ponownie wyśle już poprawiony
+  if (p._niepotw) { lokalnie(); toast('✅ Zapisano w telefonie · protokół nie jest jeszcze w arkuszu — użyj „Wyślij ponownie”'); return; }
 
-  // Zaktualizuj w allProtokoly
-  const aidx = allProtokoly.findIndex(x => String(x.id) === String(p.id));
-  if (aidx >= 0) allProtokoly[aidx] = zaktualizowany;
-  else allProtokoly.unshift(zaktualizowany);
-
-  window._currentDetailProto = zaktualizowany;
-
-  // Wyślij zmiany na serwer GAS
-  _wyslijEdycjeDoGAS(zaktualizowany, historiaWpis);
-
-  document.getElementById('edycjaFormModal').remove();
-  renderHistory();
-  updateBadge();
-  toast('✅ Zmiany zapisane · ' + kto);
-
-  // Odśwież modal z nowym protokołem
-  setTimeout(() => showDetailProto(zaktualizowany), 300);
-}
-
-function _wyslijEdycjeDoGAS(p, historiaWpis) {
   const url = localStorage.getItem('serverUrl');
-  if (!url) return;
-  const cbName = 'cb_edit_' + Date.now();
-  window[cbName] = function(r) {
-    delete window[cbName];
-    if (r && r.ok) toast('☁️ Zmiany zsynchronizowane z serwerem');
-  };
+  if (!url) { toast('⚠️ Brak URL serwera — zmiany NIE zostały zapisane w arkuszu.', 1); return; }
+
+  const btn = document.querySelector('#edycjaFormModal button[onclick^="_zapiszEdycje"]');
+  _edBusy = true; if (btn) { btn.disabled = true; btn.textContent = '⏳ Zapisuję w arkuszu…'; }
+  const wyslano0 = (typeof wyslanoKey === 'function' ? wyslanoKey(p) : '');
   const payload = {
-    id: p.id,
-    obiekt: p.obiekt,
-    typ: p.typ,
-    data: p.data,
-    zmiany: p,
-    historia: historiaWpis
+    editId: window._edEditId || ('ed' + Date.now()),
+    uid: p.uid || '', typ: p.typ, obiekt0: p.obiekt, data0: p.data,
+    wyslano0: p.uid ? '' : (/^\d{4}-\d{2}-\d{2} /.test(p.wyslano||'') ? p.wyslano : ''),
+    zmiany: zmiany, checklist: chkZm, historia: historiaWpis
   };
-  const s = document.createElement('script');
-  s.src = url + '?edytujProtokol=' + encodeURIComponent(JSON.stringify(payload)) + '&callback=' + cbName;
-  document.body.appendChild(s);
+  let r = null;
+  try { r = await ppBigSend('edit', payload); } catch(e) { r = null; }
+  _edBusy = false;
+  if (r && r.ok) {
+    lokalnie();
+    const pom = (r.pominiete || []).length;
+    toast('✅ Zapisano w arkuszu · ' + kto + (pom ? ' (pominięto ' + pom + ' pól)' : ''));
+    return;
+  }
+  // porażka: formularz zostaje, nic nie przepadło (szkic zapisany), można ponowić — ten sam editId nie zdubluje zmiany
+  if (btn) { btn.disabled = false; btn.textContent = '💾 SPRÓBUJ PONOWNIE'; }
+  const pw = r && r.powod;
+  const msg = !r ? 'Brak połączenia z serwerem — zmiany NIE zapisane w arkuszu. Dane zostają w formularzu, spróbuj ponownie.'
+    : pw === 'nie_znaleziono' ? 'Nie znaleziono tego protokołu w arkuszu (mógł zostać usunięty lub przeniesiony).'
+    : pw === 'niejednoznaczny' ? 'Kilka wierszy pasuje do tego protokołu — nie wiadomo, który poprawić. Zmiana wstrzymana.'
+    : (pw === 'brak_autoryzacji' || pw === 'brak_uprawnien') ? 'Brak autoryzacji urządzenia — zmiany nie zapisane.'
+    : 'Serwer odrzucił zmianę (' + (pw || 'błąd') + ').';
+  toast('❌ ' + msg, 1);
 }
 
 function edycjaTab(nr) {
@@ -2614,14 +3217,24 @@ async function syncFromServer() {
   }
   // Połącz: serwer + lokalne, bez duplikatów (po id)
   // Filtruj tylko prawdziwe protokoły (mają typ z listy instalacji)
-  const VALID_TYPY = new Set(['SSP','DSO','DSG','PSP','DSP','SUG','SO_EL','SO_PN','ODD_EL','ODD_PN','ODD_GR','ODD_ME','Inne','awaryjny']);
+  const VALID_TYPY = new Set(['GASN','HYDR','SSP','DSO','DSG','PSP','DSP','SUG','SO_EL','SO_PN','ODD_EL','ODD_PN','ODD_GR','ODD_ME','Inne','awaryjny']);
+  try { getTypes().forEach(function(t){ VALID_TYPY.add(t.key); }); } catch(e) {}
   const localIds = new Set(protokoly.map(p => String(p.id)));
+  // Protokół z tym samym uid po stronie serwera = ten sam protokół (też po zmianie nazwy obiektu)
+  const serverByUid = {};
+  serverProtokoly.forEach(function(sp){ if (sp && sp.uid) serverByUid[String(sp.uid)] = sp; });
+  let _zmienioneLok = false;
+  protokoly.forEach(function(lp){
+    if (lp && lp.uid && serverByUid[String(lp.uid)] && lp._niepotw) { delete lp._niepotw; _zmienioneLok = true; }   // serwer ma — wysyłka potwierdzona
+  });
+  if (_zmienioneLok) { try { localStorage.setItem(SK, JSON.stringify(protokoly)); } catch(e) {} }
+  const localUids = new Set(protokoly.filter(p => p && p.uid).map(p => String(p.uid)));
   // Klucz drugorzędny: obiekt+data+typ (na wypadek różnych ID dla tego samego protokołu)
   const localKeys = new Set(protokoly.map(p =>
     (p.obiekt||'').trim().toLowerCase() + '|' + (p.data||'') + '|' + (p.typ||'')
   ));
   const onlyServer = serverProtokoly
-    .filter(p => !localIds.has(String(p.id)) &&
+    .filter(p => !localIds.has(String(p.id)) && !(p.uid && localUids.has(String(p.uid))) &&
       !localKeys.has((p.obiekt||'').trim().toLowerCase() + '|' + (p.data||'') + '|' + (p.typ||'')))
     .map(function(p) {
       var clean = Object.assign({}, p);
@@ -2633,7 +3246,14 @@ async function syncFromServer() {
       });
       return clean;
     });
-  allProtokoly = [...protokoly, ...onlyServer]
+  const lokalneOdswiezone = protokoly.map(function(lp) {
+    const sp = lp && lp.uid && !lp._niepotw ? serverByUid[String(lp.uid)] : null;
+    if (!sp) return lp;
+    const o = Object.assign({}, lp);
+    ED_POLA.forEach(function(k) { const v = sp[k]; if (v !== undefined && v !== null && v !== '-' && v !== '—' && String(v) !== '') o[k] = v; });
+    return o;
+  });
+  allProtokoly = [...lokalneOdswiezone, ...onlyServer]
     .filter(p => p && p.typ && VALID_TYPY.has(p.typ))
     .sort(cmpWyslano);
 }
@@ -2692,6 +3312,31 @@ function buildWS(p) {
     rows.push(['Data zapisu:', p.ts ? new Date(p.ts).toLocaleString('pl-PL') : '-','','','']);
     // Zapisz surowe dane detektorów jako JSON w ukrytym polu — do odczytu przez serwer
     rows.push(['__dsgDetektory_json__', JSON.stringify(detektory),'','','']);
+    return rows;
+  }
+
+  // ── Gaśnice / Hydranty ────────────────────────────────────────────────
+  if (isTabTyp(typ)) {
+    const poz = tabParsePoz(p);
+    rows.push([typ === 'HYDR' ? 'PROTOKÓŁ PRZEGLĄDU HYDRANTÓW WEWNĘTRZNYCH' : 'FORMULARZ SERWISOWY PRZEGLĄDU SPRZĘTU PPOŻ']);
+    rows.push(['Profi-Poż  |  www.profi-poz.pl']);
+    rows.push(['']);
+    rows.push(['Obiekt:', p.obiekt]);
+    rows.push(['Adres:', p.adres || p.lokalizacjaCentral || '-']);
+    rows.push(['Przegląd za okres:', 'od ' + (p.tabOd || '-') + ' do ' + (p.tabDo || '-')]);
+    rows.push(['Data przeglądu:', p.data, 'Serwisant:', p.serwisant]);
+    rows.push(['']);
+    if (typ === 'HYDR') {
+      rows.push(['Lp.', 'Lokalizacja hydrantu', 'DN', 'Ciśnienie statyczne [bar]', 'Ciśnienie dynamiczne [bar]', 'Uwagi']);
+      poz.forEach(function(r, i) { rows.push([i + 1, r.lok || '', r.dn || '', r.ps || '', r.pd || '', r.uw || '']); });
+    } else {
+      rows.push(['Lp.', 'Lokalizacja', 'Wyposażenie', 'Producent', 'Ilość', 'Spr.', 'Remont', 'Stan', 'Uwagi']);
+      poz.forEach(function(r, i) { rows.push([i + 1, r.lok || '', r.wyp || '', r.prod || '', r.il || '', r.spr ? 'TAK' : '', r.rem || '', tabStanTxt(r.stan), r.uw || '']); });
+    }
+    rows.push(['']);
+    rows.push(['Uwagi przeglądu:', p.tabUwagi || '-']);
+    rows.push(['Następny przegląd:', p.tabNastepny || '-']);
+    rows.push(['Wynik:', p.wynik || '-']);
     return rows;
   }
 
@@ -2918,6 +3563,8 @@ const DEFAULT_TYPES = [
   {key:'PSP',    label:'PSP – System Powiadamiania Pożarowego'},
   {key:'DSP',    label:'DSP – Detekcja i Sygnalizacja Pożaru'},
   {key:'SUG',    label:'SUG – Stałe Urządzenia Gaśnicze'},
+  {key:'GASN',   label:'Gaśnice – przegląd sprzętu (rozpiska)'},
+  {key:'HYDR',   label:'Hydranty – pomiar ciśnień (rozpiska)'},
   {key:'ODD_EL', label:'Oddymianie elektryczne (uproszczony)'},
   {key:'ODD_PN', label:'Oddymianie pneumatyczne (uproszczony)'},
   {key:'ODD_GR', label:'Oddymianie grawitacyjne'},
@@ -2928,7 +3575,15 @@ const DEFAULT_TYPES = [
 // Załaduj typy (user lub default)
 function getTypes() {
   const saved = localStorage.getItem(TYP_DEFAULT_KEY);
-  return saved ? JSON.parse(saved) : DEFAULT_TYPES;
+  const t = (saved ? JSON.parse(saved) : DEFAULT_TYPES).slice();
+  // typy tabelaryczne muszą być zawsze (lista typów z serwera/pamięci mogła powstać wcześniej)
+  ['GASN','HYDR'].forEach(function(k){
+    if (t.some(function(x){ return x && x.key === k; })) return;
+    const d = DEFAULT_TYPES.filter(function(x){ return x.key === k; })[0]; if (!d) return;
+    const i = t.findIndex(function(x){ return x && x.key === 'Inne'; });
+    if (i < 0) t.push(d); else t.splice(i, 0, d);
+  });
+  return t;
 }
 
 function saveTypes(types) {
@@ -3212,9 +3867,19 @@ let _panelProtosCache = []; // cache protokołów aktualnie otwartego obiektu
 
 // ===================== PANEL (LAZY LOAD) =====================
 
+let _panelKatFresh = false;
 function panelLoadLista(force) {
   const view = document.getElementById('panelObiektView');
-  view.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">⏳ Ładowanie listy...</div>';
+  if (_biuroKatRows().length) {
+    // katalogi z cache pokazujemy od razu; statusy dociągną się po chwili
+    panelShowLista(_panelListaCache || []);
+  } else {
+    view.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">⏳ Ładowanie listy...</div>';
+  }
+  if (!_panelKatFresh) {
+    _panelKatFresh = true;
+    biuroKatLoad(function(){ if (!_panelObiekt) panelShowLista(_panelListaCache || []); });
+  }
   
   // Jeśli mamy cache i nie wymuszono - użyj cache
   if (_panelListaCache && !force) {
@@ -3301,6 +3966,19 @@ function panelSetWynik(w) {
 
 function panelShowLista(lista) {
   if (!lista) lista = _panelListaCache || [];
+  // Lista obiektów = _OBIEKTY (z katalogami); statystyki z protokołów dopasowane po nazwie+typie
+  const _kat = _biuroKatRows().filter(o => !(o.aktywny===false || String(o.aktywny).toLowerCase()==='nie'));
+  const _useKat = _kat.length > 0;
+  if (_useKat) {
+    const nk = (n,t) => (n||'').trim().replace(/\s+/g,' ').toLowerCase() + '|' + (t||'').trim().toUpperCase();
+    const stat = {};
+    lista.forEach(function(o){ stat[nk(o.obiekt,o.typ)] = o; });
+    lista = _kat.map(function(o){
+      const st = stat[nk(o.obiekt,o.typ)];
+      return st ? Object.assign({}, st, { obiekt:o.obiekt, typ:o.typ, katalog:o.katalog })
+                : { obiekt:o.obiekt, typ:o.typ, katalog:o.katalog, count:0, ostatnia:'', wynik:'', status:'GRAY' };
+    });
+  }
   document.getElementById('panelProtoView').style.display = 'none';
   document.getElementById('panelObiektView').style.display = '';
 
@@ -3329,7 +4007,7 @@ function panelShowLista(lista) {
     const raw = (o.obiekt||'Brak nazwy').trim().replace(/\s+/g,' ');
     const k = normNazwa(raw);
     if (!grupy[k]) {
-      grupy[k] = { typy: [], count: 0, ostatnia: '', wynik: '', status: o.status || '' };
+      grupy[k] = { typy: [], count: 0, ostatnia: '', wynik: '', status: o.status || '', katalog: o.katalog || '' };
       nazwyDisplay[k] = raw;
     } else {
       const prev = nazwyDisplay[k];
@@ -3341,7 +4019,8 @@ function panelShowLista(lista) {
       if ((S[o.status]||0) > (S[grupy[k].status]||0)) grupy[k].status = o.status;
     }
     grupy[k].typy.push(o.typ);
-    grupy[k].count += (o.count || 1);
+    if (!grupy[k].katalog && o.katalog) grupy[k].katalog = o.katalog;
+    grupy[k].count += (o.count == null ? 1 : o.count);
     if (!grupy[k].ostatnia || (o.ostatnia||'') > grupy[k].ostatnia) {
       grupy[k].ostatnia = o.ostatnia || '';
       grupy[k].wynik    = o.wynik    || '';
@@ -3352,7 +4031,7 @@ function panelShowLista(lista) {
   const dRed    = Object.values(grupy).filter(g => g.status === 'RED').length;
   const dYellow = Object.values(grupy).filter(g => g.status === 'YELLOW').length;
   const dGreen  = Object.values(grupy).filter(g => g.status === 'GREEN').length;
-  const totalProto = src.reduce((s, o) => s + (o.count||1), 0);
+  const totalProto = src.reduce((s, o) => s + (o.count == null ? 1 : o.count), 0);
   const dashEl = document.getElementById('panelDashboard');
   if (dashEl) {
     dashEl.innerHTML =
@@ -3363,18 +4042,33 @@ function panelShowLista(lista) {
   }
 
   let htmlStr = '';
-  Object.keys(grupy).sort((a,b) => a.localeCompare(b,'pl')).forEach(function(k) {
+  const kartaObiektu = function(k) {
     const g = grupy[k];
     const nazwa = nazwyDisplay[k];
-    const kolor = (g.wynik||'').startsWith('Nie') ? '#e74c3c' : (g.wynik||'').includes('uwag') ? '#ff9800' : '#4caf50';
-    const ico = (g.wynik||'').startsWith('Nie') ? '❌' : (g.wynik||'').includes('uwag') ? '⚠️' : '✅';
+    const brak = g.count === 0;
+    const kolor = brak ? 'var(--muted)' : (g.wynik||'').startsWith('Nie') ? '#e74c3c' : (g.wynik||'').includes('uwag') ? '#ff9800' : '#4caf50';
+    const ico = brak ? '📭' : (g.wynik||'').startsWith('Nie') ? '❌' : (g.wynik||'').includes('uwag') ? '⚠️' : '✅';
     const typy = g.typy.filter((v,i,a)=>a.indexOf(v)===i).join(', ');
-    htmlStr += '<div class="obj-card" data-nazwa="'+encodeURIComponent(nazwa)+'" onclick="panelShowObiekt(decodeURIComponent(event.currentTarget.dataset.nazwa))">';
-    htmlStr += '<div class="obj-name">'+nazwa+'</div>';
-    htmlStr += '<div class="obj-meta"><span>📁 '+g.count+' protokół'+(g.count===1?'':'ów')+'</span><span>🔧 '+typy+'</span></div>';
-    htmlStr += '<div class="obj-last"><div style="font-size:12px;color:var(--muted)">Ostatni: <b style="color:var(--text)">'+g.ostatnia+'</b></div>';
-    htmlStr += '<div style="font-size:12px;font-weight:700;color:'+kolor+'">'+ico+' '+(g.wynik||'-')+'</div></div></div>';
-  });
+    let h = '<div class="obj-card" data-nazwa="'+encodeURIComponent(nazwa)+'" onclick="panelShowObiekt(decodeURIComponent(event.currentTarget.dataset.nazwa))">';
+    h += '<div class="obj-name">'+_biuroEsc(nazwa)+'</div>';
+    h += '<div class="obj-meta"><span>📁 '+g.count+' '+(g.count===1?'protokół':(g.count>=2&&g.count<=4?'protokoły':'protokołów'))+'</span><span>🔧 '+typy+'</span></div>';
+    h += '<div class="obj-last"><div style="font-size:12px;color:var(--muted)">Ostatni: <b style="color:var(--text)">'+(g.ostatnia||'—')+'</b></div>';
+    h += '<div style="font-size:12px;font-weight:700;color:'+kolor+'">'+ico+' '+(brak?'brak protokołów':(g.wynik||'-'))+'</div></div></div>';
+    return h;
+  };
+  const klucze = Object.keys(grupy).sort((a,b) => a.localeCompare(b,'pl'));
+  if (_useKat) {
+    const byK = {};
+    klucze.forEach(function(k){ (byK[grupy[k].katalog||''] = byK[grupy[k].katalog||''] || []).push(k); });
+    const nazwy = Object.keys(byK).filter(Boolean).sort((a,b) => a.localeCompare(b,'pl',{numeric:true}));
+    if (byK['']) nazwy.push('');
+    nazwy.forEach(function(n){
+      htmlStr += '<div style="margin:16px 0 8px;display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:10px"><span style="font-size:16px">📁</span><div style="font-family:\'Barlow Condensed\',sans-serif;font-size:18px;font-weight:800;flex:1">'+_biuroEsc(n||'Bez katalogu')+'</div><div style="font-size:11px;color:var(--muted);font-weight:700">'+byK[n].length+'</div></div>';
+      byK[n].forEach(function(k){ htmlStr += kartaObiektu(k); });
+    });
+  } else {
+    klucze.forEach(function(k){ htmlStr += kartaObiektu(k); });
+  }
   document.getElementById('panelObiektView').innerHTML = htmlStr;
 }
 
@@ -3525,6 +4219,7 @@ function resetPhotos() {
 
 // ===================== PIN SERWER =====================
 function serwerPinCheck() {
+  if (window._auth && window._auth.ok && !(typeof authCanAdmin === 'function' && authCanAdmin())) { toast('🔒 Ta zakładka jest tylko dla administratora', 1); return; }
   if (typeof authCanAdmin === 'function' && authCanAdmin()) { adminUnlocked = true; _biuroUnlocked = true; }
   if (adminUnlocked) { showScreen("serwer"); document.getElementById("nb-serwer").classList.add("active"); return; }
   _pinTarget = "serwer";
@@ -3595,6 +4290,7 @@ function biuroAction(action, id) {
 }
 
 function biuroPinCheck(actionCallback) {
+  if (window._auth && window._auth.ok && !(typeof authCanBiuro === 'function' && authCanBiuro())) { toast('🔒 Brak dostępu do Biura — poproś administratora o włączenie', 1); return; }
   if (typeof authCanBiuro === 'function' && authCanBiuro()) { _biuroUnlocked = true; }
   if (_biuroUnlocked) {
     actionCallback();
@@ -3612,6 +4308,7 @@ function biuroPinCheck(actionCallback) {
 }
 
 function adminPinCheck() {
+  if (window._auth && window._auth.ok && !(typeof authCanAdmin === 'function' && authCanAdmin())) { toast('🔒 Ta zakładka jest tylko dla administratora', 1); return; }
   if (typeof authCanAdmin === 'function' && authCanAdmin()) { adminUnlocked = true; _biuroUnlocked = true; }
   if (adminUnlocked) {
     showScreen('admin');
@@ -3722,11 +4419,14 @@ function autocompleteObiekt(val) {
 
   // Filtruj po typie aktualnego protokołu
   const typAkt = (document.getElementById('typInstalacji')?.value || '').toUpperCase();
-  const matches = _obiektyCache.filter(o => {
+  let matches = _obiektyCache.filter(o => {
     if (!o.obiekt.toLowerCase().includes(q)) return false;
     if (!o.typ || !typAkt) return true; // brak typu = pokaż zawsze
+    if (isTabTyp(typAkt)) return true;   // rozpiska gaśnic/hydrantów: dowolny obiekt z listy
     return o.typ.toUpperCase() === typAkt;
-  }).slice(0, 12);
+  });
+  if (isTabTyp(typAkt)) { const seen = {}; matches = matches.filter(function(o){ const k = o.obiekt.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; }); }
+  matches = matches.slice(0, 12);
 
   if (!matches.length) { list.style.display='none'; return; }
 
@@ -3769,7 +4469,9 @@ function selectObiekt(i) {
   if (o.modelCentrali) document.getElementById('modelCentrali').value = o.modelCentrali;
   if (o.iloscCentral) document.getElementById('iloscCentral').value = o.iloscCentral;
   if (o.lokalizacja) document.getElementById('lokalizacjaCentral').value = o.lokalizacja;
+  if (isTabTyp(tabTyp()) && o.lokalizacja) { const _a = document.getElementById('tabAdres'); if (_a && !_a.value) _a.value = o.lokalizacja; }
   hideAC();
+  tabObiektZmieniony();
   toast('📋 Dane obiektu uzupełnione', 0);
 }
 
@@ -3932,6 +4634,38 @@ function biuroLoadStatus(callback) {
   document.body.appendChild(script);
 }
 
+function _biuroEsc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+let _biuroKatClosed = {};
+function biuroKatToggle(n) { _biuroKatClosed[n] = !_biuroKatClosed[n]; _biuroRenderInner(); }
+// Dane katalogów (z _OBIEKTY kol. J) – cache wspólny z katalogi.html
+let _biuroKatData = null;
+function _biuroKatRows() {
+  if (!_biuroKatData) { try { const c = JSON.parse(localStorage.getItem('pp_kat_cache')||'null'); if (c && c.data) _biuroKatData = c.data; } catch(e) {} }
+  const d = _biuroKatData; if (!d) return [];
+  const out = [];
+  (d.katalogi||[]).forEach(function(k){ (k.obiekty||[]).forEach(function(o){ out.push({obiekt:o.obiekt,typ:o.typ,aktywny:o.aktywny,katalog:k.nazwa}); }); });
+  (d.bez||[]).forEach(function(o){ out.push({obiekt:o.obiekt,typ:o.typ,aktywny:o.aktywny,katalog:''}); });
+  return out;
+}
+function biuroKatLoad(cb) {
+  const url = localStorage.getItem('serverUrl'); if (!url) { cb(); return; }
+  let have = ''; try { const c = JSON.parse(localStorage.getItem('pp_kat_cache')||'null'); if (c && c.ver) have = c.ver; } catch(e) {}
+  let done = false; const fin = function(){ if (done) return; done = true; cb(); };
+  const cbName = 'cb_biukat_' + Date.now();
+  const timer = setTimeout(function(){ delete window[cbName]; fin(); }, 5000);
+  window[cbName] = function(r) {
+    clearTimeout(timer); delete window[cbName];
+    if (r && r.ok && !r.same && r.katalogi) {
+      _biuroKatData = { katalogi:r.katalogi, bez:r.bez, razem:r.razem };
+      try { localStorage.setItem('pp_kat_cache', JSON.stringify({ ver:r.ver, data:_biuroKatData })); } catch(e) {}
+    }
+    fin();
+  };
+  const sc = document.createElement('script');
+  sc.src = url + '?katGet=1' + (have ? '&have=' + encodeURIComponent(have) : '') + '&callback=' + cbName;
+  document.body.appendChild(sc);
+}
+
 function biuroSetFilter(f) {
   _biuroFilter = f;
   const sel = document.getElementById('biuroSortSel');
@@ -3944,7 +4678,7 @@ function biuroRender() {
   el.innerHTML = '<div style="text-align:center;padding:30px;color:var(--muted)">⏳ Ładowanie...</div>';
 
   const doRender = function() {
-    biuroLoadStatus(function() { _biuroRenderInner(); });
+    biuroKatLoad(function() { biuroLoadStatus(function() { _biuroRenderInner(); }); });
   };
 
   // Jeśli allProtokoly puste — załaduj z serwera najpierw
@@ -3991,30 +4725,48 @@ function _biuroRenderInner() {
   const today = new Date(); today.setHours(0,0,0,0);
   const rodzajDni = { kwartalny:90, polroczny:180, roczny:365, odbiorowy:365, konserwacja:365, awaryjny:0 };
 
-  // Najnowszy protokół per obiekt+typ (wliczając lokalne protokoly które nie są jeszcze na serwerze)
+  // Lista obiektów z _OBIEKTY (+ katalogi). Biuro pokazuje wyłącznie te obiekty;
+  // protokoły dopasowujemy do nich po nazwie+typie. Bez listy (offline/pierwszy start) — stary widok z protokołów.
+  const kat = _biuroKatRows();
+  const nk = function(n,t){ return (n||'').replace(/\s+/g,' ').trim().toLowerCase() + '|' + (t||'').trim().toUpperCase(); };
+  const objInfo = {}; // nk -> {obiekt,typ,katalog}
+  kat.forEach(function(o){ if (o.aktywny===false || String(o.aktywny).toLowerCase()==='nie') return; objInfo[nk(o.obiekt,o.typ)] = o; });
+  const useKat = Object.keys(objInfo).length > 0;
+
   const map = {};
-  // Najpierw serwer/allProtokoly
-  src.forEach(function(p) {
+  const consider = function(p) {
     if (!p.obiekt) return;
-    const k = (p.obiekt||'').trim() + '|' + (p.typ||'');
+    let k;
+    if (useKat) {
+      const o = objInfo[nk(p.obiekt,p.typ)];
+      if (!o) return; // protokół spoza listy _OBIEKTY — nie pokazujemy
+      k = o.obiekt.trim() + '|' + (o.typ||'');
+      p = Object.assign({}, p, { obiekt:o.obiekt.trim() });
+    } else {
+      k = (p.obiekt||'').trim() + '|' + (p.typ||'');
+    }
     if (!map[k] || (p.data||'') > (map[k].data||'')) map[k] = p;
-  });
-  // Potem lokalne — mogą być nowsze lub nowe obiekty których serwer jeszcze nie ma
-  protokoly.forEach(function(p) {
-    if (!p.obiekt) return;
-    const k = (p.obiekt||'').trim() + '|' + (p.typ||'');
-    if (!map[k] || (p.data||'') > (map[k].data||'')) map[k] = p;
-  });
+  };
+  src.forEach(consider);
+  protokoly.forEach(consider); // lokalne mogą być nowsze
+  const katOf = {}; // k -> nazwa katalogu
+  if (useKat) {
+    Object.keys(objInfo).forEach(function(x){
+      const o = objInfo[x]; const k = o.obiekt.trim() + '|' + (o.typ||'');
+      katOf[k] = o.katalog || '';
+      if (!map[k]) map[k] = { obiekt:o.obiekt.trim(), typ:o.typ||'', data:'', rodzaj:'', _brak:true };
+    });
+  }
 
   // Zbuduj karty
   let cards = Object.keys(map).map(function(k) {
     const p = map[k];
     const st = status[k] || { protokol:false, fv:false };
     const dataOst = p.data ? new Date(p.data) : null;
-    const dataNast = p._dataNastepnaPDF
+    const dataNast = p._brak ? null : p._dataNastepnaPDF
       ? new Date(p._dataNastepnaPDF + '-01')
       : (dataOst ? new Date(dataOst.getTime() + (rodzajDni[p.rodzaj]||365)*24*3600*1000) : null);
-    let colorClass = 'yellow', daysLabel = '—', daysLeft = null;
+    let colorClass = 'yellow', daysLabel = p._brak ? 'brak protokołu' : '—', daysLeft = null;
     if (dataNast) {
       daysLeft = Math.round((dataNast - today) / (24*3600*1000));
       if (daysLeft < 0)      { colorClass='red';    daysLabel='Przekroczono o '+Math.abs(daysLeft)+' dni'; }
@@ -4022,7 +4774,7 @@ function _biuroRenderInner() {
       else                   { colorClass='green';  daysLabel='Za '+daysLeft+' dni'; }
     }
     const isHidden = hidden.has(k);
-    return { k, p, st, colorClass, daysLabel, daysLeft, dataNast, obiekt:(p.obiekt||'').trim(), isHidden };
+    return { k, p, st, colorClass, daysLabel, daysLeft, dataNast, obiekt:(p.obiekt||'').trim(), isHidden, katalog:(katOf[k]||'') };
   });
 
   // W trybie normalnym — odfiltruj ukryte; w trybie edycji — pokaż wszystko (szare)
@@ -4033,40 +4785,49 @@ function _biuroRenderInner() {
   // Filtruj / sortuj
   if (_biuroFilter === 'red')   cards = cards.filter(c => c.colorClass === 'red');
   if (_biuroFilter === 'green') cards = cards.filter(c => c.colorClass === 'green');
-  if (q) cards = cards.filter(c => c.obiekt.toLowerCase().includes(q));
+  if (q) cards = cards.filter(c => c.obiekt.toLowerCase().includes(q) || c.katalog.toLowerCase().includes(q));
 
-  // Grupuj po nazwie obiektu
-  const grupy = {};
-  cards.forEach(function(c) {
-    if (!grupy[c.obiekt]) grupy[c.obiekt] = [];
-    grupy[c.obiekt].push(c);
-  });
-
-  // Sortuj grupy wg wybranej opcji
   const orderC = {red:0,yellow:1,green:2};
-  let sortedGrupy;
-  if (_biuroFilter === 'abc') {
-    sortedGrupy = Object.keys(grupy).sort(function(a,b){ return a.localeCompare(b,'pl'); });
-  } else if (_biuroFilter === 'next') {
-    // Sortuj wg daty następnego przeglądu (najwcześniejszy pierwszy)
-    sortedGrupy = Object.keys(grupy).sort(function(a,b) {
-      const dA = grupy[a].reduce((m,c) => c.dataNast && (!m||c.dataNast<m) ? c.dataNast : m, null);
-      const dB = grupy[b].reduce((m,c) => c.dataNast && (!m||c.dataNast<m) ? c.dataNast : m, null);
-      if (!dA && !dB) return a.localeCompare(b,'pl');
-      if (!dA) return 1; if (!dB) return -1;
-      return dA < dB ? -1 : dA > dB ? 1 : 0;
-    });
-  } else {
-    sortedGrupy = Object.keys(grupy).sort(function(a,b) {
-      const wa = Math.min(...grupy[a].map(c=>orderC[c.colorClass]));
-      const wb = Math.min(...grupy[b].map(c=>orderC[c.colorClass]));
-      if (wa !== wb) return wa - wb;
-      return a.localeCompare(b,'pl');
-    });
+  // Grupuje karty po nazwie obiektu i sortuje wg wybranej opcji
+  const groupSort = function(cs) {
+    const g = {};
+    cs.forEach(function(c) { (g[c.obiekt] = g[c.obiekt] || []).push(c); });
+    let sorted;
+    if (_biuroFilter === 'abc') {
+      sorted = Object.keys(g).sort(function(a,b){ return a.localeCompare(b,'pl'); });
+    } else if (_biuroFilter === 'next') {
+      sorted = Object.keys(g).sort(function(a,b) {
+        const dA = g[a].reduce((m,c) => c.dataNast && (!m||c.dataNast<m) ? c.dataNast : m, null);
+        const dB = g[b].reduce((m,c) => c.dataNast && (!m||c.dataNast<m) ? c.dataNast : m, null);
+        if (!dA && !dB) return a.localeCompare(b,'pl');
+        if (!dA) return 1; if (!dB) return -1;
+        return dA < dB ? -1 : dA > dB ? 1 : 0;
+      });
+    } else {
+      sorted = Object.keys(g).sort(function(a,b) {
+        const wa = Math.min(...g[a].map(c=>orderC[c.colorClass]));
+        const wb = Math.min(...g[b].map(c=>orderC[c.colorClass]));
+        if (wa !== wb) return wa - wb;
+        return a.localeCompare(b,'pl');
+      });
+    }
+    return { grupy:g, sorted:sorted };
+  };
+  // Sekcje = katalogi (alfabetycznie), na końcu "Bez katalogu"; bez listy _OBIEKTY jedna sekcja bez nagłówka
+  const sections = [];
+  if (useKat) {
+    const byK = {};
+    cards.forEach(function(c) { (byK[c.katalog] = byK[c.katalog] || []).push(c); });
+    Object.keys(byK).filter(Boolean).sort(function(a,b){ return a.localeCompare(b,'pl',{numeric:true}); })
+      .forEach(function(n){ sections.push(Object.assign({ nazwa:n }, groupSort(byK[n]))); });
+    if (byK['']) sections.push(Object.assign({ nazwa:'Bez katalogu' }, groupSort(byK[''])));
+  } else if (cards.length) {
+    sections.push(Object.assign({ nazwa:null }, groupSort(cards)));
   }
+  let grupy = {}, sortedGrupy = [];
 
   const el = document.getElementById('biuroList');
-  if (!sortedGrupy.length) {
+  if (!sections.length) {
     el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)"><div style="font-size:40px;margin-bottom:12px">📭</div>Brak obiektów</div>';
     return;
   }
@@ -4084,6 +4845,18 @@ function _biuroRenderInner() {
     </div>`;
   }
 
+  sections.forEach(function(sec) {
+  grupy = sec.grupy; sortedGrupy = sec.sorted;
+  if (sec.nazwa !== null) {
+    const open = !_biuroKatClosed[sec.nazwa];
+    const nObj = sec.sorted.length;
+    html += `<div onclick="biuroKatToggle(decodeURIComponent('${encodeURIComponent(sec.nazwa)}'))" style="margin:18px 16px 6px;display:flex;align-items:center;gap:8px;cursor:pointer;padding:9px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:10px">
+      <span style="font-size:16px">📁</span>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:800;flex:1">${_biuroEsc(sec.nazwa)}</div>
+      <div style="font-size:11px;color:var(--muted);font-weight:700">${nObj}</div>
+      <span style="color:var(--muted);font-size:12px">${open?'▾':'▸'}</span></div>`;
+    if (!open) return;
+  }
   sortedGrupy.forEach(function(obiektNazwa) {
     const group = grupy[obiektNazwa];
     group.sort(function(a,b){ return orderC[a.colorClass]-orderC[b.colorClass]; });
@@ -4114,7 +4887,7 @@ function _biuroRenderInner() {
       const hiddenStyle = isHidden ? 'opacity:0.4;filter:grayscale(1)' : '';
 
       let togglesHtml = '';
-      if (!_biuroEditMode && (colorClass === 'green' || colorClass === 'yellow')) {
+      if (!_biuroEditMode && !p._brak && (colorClass === 'green' || colorClass === 'yellow')) {
         togglesHtml = `<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.07)">
           <div class="toggle-row">
             <span class="toggle-label">📤 Wysłano protokół</span>
@@ -4181,6 +4954,7 @@ function _biuroRenderInner() {
         ${togglesHtml}${editHtml}${serwisHtml}
       </div>`;
     });
+  });
   });
 
   el.innerHTML = html;
@@ -6057,6 +6831,14 @@ function generatePDF(id) {
 }
 
 function _generatePDFFromProto(p) {
+  if (isTabTyp(p.typ)) {   // rozpiska gaśnic/hydrantów: własny układ, bez okna wyboru terminu
+    toast('Przygotowywanie PDF...');
+    loadJsPDF(function(err) {
+      if (err) { toast('Blad PDF: ' + err.message); return; }
+      _pdfTabela(Object.assign({}, p, { tabPoz: tabParsePoz(p) }));
+    });
+    return;
+  }
 
   // Jeśli brak lokalizacjaCentral — pobierz świeżo protokoły tego obiektu z GAS
   const needsEnrich = !p.lokalizacjaCentral || p.lokalizacjaCentral === '-';
@@ -7408,7 +8190,34 @@ function call(params, ms){
 }
 
 // ── Stan + UI ─────────────────────────────────────────────────────────
-function setAuth(o){ window._auth={ok:true,pid:o.pid,tok:o.tok,nazwa:o.nazwa,rola:o.rola}; ui(); }
+var DEF={serwisant:{nowy:1,historia:1,panel:1,biuro:0,edycja:1,katalogi:0},biuro:{nowy:0,historia:1,panel:1,biuro:1,edycja:1,katalogi:0}};
+function can(fn){
+  var a=window._auth; if(!a.ok) return true;                 // bez profilu (autoryzacja wyłączona): jak dotychczas
+  if(a.rola==='admin') return true;
+  var d=!!((DEF[a.rola]||DEF.serwisant)[fn]);
+  if(a.funkcje && typeof a.funkcje[fn]==='boolean'){
+    var e=a.exp&&a.exp[fn]; if(e && Date.now()>e) return d;  // zgoda czasowa wygasła — wraca ustawienie roli
+    return a.funkcje[fn];
+  }
+  return d;
+}
+function screenAllowed(n){
+  var a=window._auth;
+  if(n==='admin'||n==='serwer') return !a.ok || a.rola==='admin';
+  if(n==='planer'||n==='biuro') return !a.ok || can('biuro');
+  if(n==='nowy'||n==='historia'||n==='panel') return can(n);
+  return true;
+}
+function homeScreen(){ var o=['nowy','historia','panel','biuro','info']; for(var i=0;i<o.length;i++) if(screenAllowed(o[i])) return o[i]; return 'info'; }
+function expMap(zaSek){ var m={}, k; for(k in (zaSek||{})) m[k]=Date.now()+Number(zaSek[k])*1000; return m; }
+var expTimer=null;
+function scheduleExpiry(){
+  clearTimeout(expTimer); var a=window._auth; if(!a.ok||!a.exp) return;
+  var next=0, k; for(k in a.exp){ if(a.exp[k]>Date.now() && (!next||a.exp[k]<next)) next=a.exp[k]; }
+  if(!next) return;
+  expTimer=setTimeout(function(){ ui(); verify(); }, Math.min(next-Date.now()+1500, 12*3600*1000));
+}
+function setAuth(o){ window._auth={ok:true,pid:o.pid,tok:o.tok,nazwa:o.nazwa,rola:o.rola,funkcje:o.funkcje||null,exp:o.exp||null}; ui(); scheduleExpiry(); try{ window.dispatchEvent(new Event('pp-auth')); }catch(e){} }
 function clearAuth(){ window._auth=Object.assign({},EMPTY); ui(); }
 function ui(){
   var a=window._auth, chip=document.getElementById('authChip');
@@ -7427,25 +8236,43 @@ function ui(){
         '<button type="button" class="btn btn-red" style="margin:0" onclick="authOpenGate()">🔑 Wpisz kod autoryzacji</button>';
     }
   }
-  var nowy=document.getElementById('nb-nowy'), nav=document.querySelector('.bottomnav');
-  var hideNowy=a.ok && a.rola==='biuro';
-  if(nowy) nowy.style.display=hideNowy?'none':'';
+  var nav=document.querySelector('.bottomnav');
+  function vis(id,show){ var e=document.getElementById(id); if(e) e.style.display=show?'':'none'; }
+  vis('nb-nowy',can('nowy')); vis('nb-historia',can('historia')); vis('nb-panel',can('panel'));
+  vis('nb-admin',!a.ok||a.rola==='admin'); vis('nb-serwer',!a.ok||a.rola==='admin');
+  vis('nb-biuro',a.ok && can('biuro') && !can('panel'));      // Biuro w pasku tylko, gdy nie ma Panelu (tam jest przycisk Biuro)
+  vis('panelBiuroBtn',!a.ok||can('biuro')); vis('biuroPlanerBtn',!a.ok||can('biuro'));
   if(nav){
     var n=nav.querySelectorAll('.nav-btn'), c=0;
     for(var i=0;i<n.length;i++){ if(n[i].style.display!=='none') c++; }
-    nav.style.gridTemplateColumns='repeat('+c+',1fr)';
+    nav.style.gridTemplateColumns='repeat('+Math.max(c,1)+',1fr)';
   }
-  if(hideNowy){
-    var act=document.querySelector('.screen.active');
-    if(act && act.id==='s-nowy' && typeof showScreen==='function') showScreen('historia');
+  // narzędzia spoza paska (katalogi, przypisywanie) dla profili z tą funkcją
+  var tc=document.getElementById('authToolsCard'), tb=document.getElementById('authToolsBox');
+  if(tc&&tb){
+    var show=a.ok && a.rola!=='admin' && can('katalogi');
+    tc.style.display=show?'':'none';
+    if(show) tb.innerHTML='<div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:10px">Administrator włączył Ci te narzędzia'+(a.exp&&a.exp.katalogi&&a.exp.katalogi>Date.now()?' (czasowo)':'')+'. Zmiany są zapisywane w dzienniku i można je cofnąć.</div>'+
+      '<a href="katalogi.html" class="btn btn-red" style="display:block;text-align:center;text-decoration:none;margin-bottom:8px">📁 Katalogi obiektów</a>'+
+      '<a href="przypisz.html" class="btn btn-red" style="display:block;text-align:center;text-decoration:none">🧩 Przypisywanie protokołów</a>';
   }
+  var act=document.querySelector('.screen.active');
+  if(act && act.id.indexOf('s-')===0 && !screenAllowed(act.id.slice(2)) && typeof showScreen==='function') showScreen(homeScreen());
 }
+(function(){
+  var _ss=window.showScreen;
+  window.showScreen=function(n){
+    if(!screenAllowed(n)){ var h=homeScreen(); if(typeof toast==='function' && window._auth.ok) toast('🔒 Brak dostępu do tej zakładki', 1); n=h; }
+    return _ss.call(this,n);
+  };
+})();
 window.authOpenGate=function(){ showGate({optional:true,msg:'Podaj kod otrzymany od administratora.'}); };
 window.authRola=function(){ return window._auth.ok?window._auth.rola:''; };
 window.authNazwa=function(){ return window._auth.ok?window._auth.nazwa:''; };
 window.authCanAdmin=function(){ return window.authRola()==='admin'; };
-window.authCanBiuro=function(){ var r=window.authRola(); return r==='biuro'||r==='admin'; };
-window.authCanEdit=function(){ var r=window.authRola(); return r==='serwisant'||r==='biuro'||r==='admin'; };
+window.authCanBiuro=function(){ return window._auth.ok && can('biuro'); };
+window.authCanEdit=function(){ return window._auth.ok && can('edycja'); };
+window.authCan=can;
 window.authChipClick=function(){
   var a=window._auth; if(!a.ok) return;
   if(!confirm('Zalogowano jako '+a.nazwa+' ('+rolaPl(a.rola)+').\n\nWylogować to urządzenie? Aby wrócić, potrzebny będzie nowy kod od administratora.')) return;
@@ -7543,7 +8370,7 @@ function submit(){
     if(!r){ setErr('Brak połączenia z serwerem. Kod trzeba aktywować online.'); return; }
     if(r.ok){
       var o={pid:r.pid,tok:r.tok,nazwa:r.nazwa,rola:r.rola,sprawdzono:Date.now()};
-      save(o); setAuth(o); hideGate();
+      save(o); setAuth(o); hideGate(); verify();
       if(typeof toast==='function') toast('👋 Witaj, '+r.nazwa);
       refreshTryb(); return;
     }
@@ -7557,7 +8384,7 @@ function submit(){
 function verify(){
   var s=load(); if(!s.tok) return Promise.resolve();
   return call({auth:'check',pid:s.pid,tok:s.tok},7000).then(function(r){
-    if(r && r.ok){ s.nazwa=r.nazwa; s.rola=r.rola; s.sprawdzono=Date.now(); save(s); setAuth(s); hideGate(); return; }
+    if(r && r.ok){ s.nazwa=r.nazwa; s.rola=r.rola; s.funkcje=r.funkcje||null; s.exp=expMap(r.zaSek); s.sprawdzono=Date.now(); save(s); setAuth(s); hideGate(); return; }
     if(r && r.powod==='zawieszony'){
       clearAuth();
       call({auth:'status'},4000).then(function(st){
@@ -7614,6 +8441,11 @@ window.authPreSend=function(){
   var s=load();
   if(s.tok){
     return call({auth:'check',pid:s.pid,tok:s.tok},6000).then(function(r){
+      if(r && r.ok && r.funkcje && r.funkcje.nowy===false){
+        s.funkcje=r.funkcje; s.exp=expMap(r.zaSek); save(s); setAuth(s);
+        if(typeof toast==='function') toast('🔒 Ten profil nie ma uprawnień do pisania protokołów. Dane zostają w formularzu.', 1);
+        return false;
+      }
       if(!r || r.ok) return true;            // brak odpowiedzi (offline) = zwykła ścieżka z zapisem lokalnym
       verify(); return false;                // zawieszony / odwołany: komunikat lub prośba o kod
     });
@@ -7640,7 +8472,7 @@ function dialog(title,html,btns){
   });
   b.appendChild(row); o.appendChild(b); document.body.appendChild(o);
 }
-var ERR={istnieje:'Profil o takiej nazwie już istnieje.',nazwa:'Nazwa musi mieć 2–40 znaków.',rola:'Wybierz rolę.',self:'Tego nie można zrobić na własnym profilu.',brak_uprawnien:'Brak uprawnień — zaloguj się ponownie profilem administratora.',brak:'Nie znaleziono profilu.',limit:'Zbyt wiele prób.'};
+var ERR={funkcja:'Nieznana funkcja.',wart:'Nieprawidłowa wartość.',admin_pelny:'Administrator zawsze ma pełny dostęp — jego uprawnień nie zmieniasz.',istnieje:'Profil o takiej nazwie już istnieje.',nazwa:'Nazwa musi mieć 2–40 znaków.',rola:'Wybierz rolę.',self:'Tego nie można zrobić na własnym profilu.',brak_uprawnien:'Brak uprawnień — zaloguj się ponownie profilem administratora.',brak:'Nie znaleziono profilu.',limit:'Zbyt wiele prób.'};
 function errTxt(r){ return !r?'Brak połączenia z serwerem.':(ERR[r.powod]||('Błąd: '+(r.powod||'nieznany'))); }
 function adm(op,extra){ var a=window._auth, p={auth:'admin',op:op,pid:a.pid,tok:a.tok}; for(var k in (extra||{})) p[k]=extra[k]; return call(p,12000); }
 function showCode(nazwa,kod,kodDo){
@@ -7678,6 +8510,35 @@ window.authAdminCreate=function(){
   var nazwa=(n.value||'').trim(); if(nazwa.length<2){ alert('Wpisz nazwę (min. 2 znaki).'); return; }
   adm('create',{nazwa:nazwa,rola:r.value}).then(function(x){ if(x&&x.ok){ n.value=''; showCode(x.nazwa,x.kod,x.kodDo); } else alert(errTxt(x)); });
 };
+var OPTS=[['','Zmień…'],['default','Domyślnie (wg roli)'],['on','Włącz na stałe'],['off','Wyłącz'],['czas:2','Włącz na 2 godz.'],['czas:8','Włącz na 8 godz.'],['czas:24','Włącz na 24 godz.'],['czas:72','Włącz na 3 dni'],['czas:168','Włącz na 7 dni'],['czas:720','Włącz na 30 dni']];
+window._authOpen=window._authOpen||{};
+function stanTxt(st){
+  if(!st) return ['—','var(--muted)'];
+  var onoff=function(b){ return b?'włączone':'wyłączone'; };
+  if(st.stan==='on') return ['włączone na stałe','#2ecc71'];
+  if(st.stan==='off') return ['wyłączone','#e74c3c'];
+  if(st.stan==='czas') return ['włączone do '+String(st.do).slice(8,10)+'.'+String(st.do).slice(5,7)+' '+String(st.do).slice(11,16),'#f39c12'];
+  if(st.stan==='wygasla') return ['zgoda czasowa wygasła · teraz '+onoff(st.wl),'var(--muted)'];
+  return ['domyślnie: '+onoff(st.wl),st.wl?'#2ecc71':'var(--muted)'];
+}
+function permBox(p,slownik){
+  if(p.rola==='admin') return '<div style="font-size:12px;color:var(--muted);margin-top:8px">Administrator ma pełny dostęp do wszystkich funkcji i zakładek (w tym Admin i Serwer).</div>';
+  var sel='font-size:12px;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px';
+  var rows=(slownik||[]).map(function(f){
+    var t=stanTxt((p.stany||{})[f.k]);
+    return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--border)">'+
+      '<div style="flex:1;min-width:140px"><div style="font-size:13px;font-weight:700">'+esc(f.nazwa)+'</div><div style="font-size:11px;color:'+t[1]+'">'+esc(t[0])+'</div></div>'+
+      '<select style="'+sel+'" onchange="authSetPerm(\''+p.id+'\',\''+f.k+'\',this)">'+OPTS.map(function(o){ return '<option value="'+o[0]+'">'+o[1]+'</option>'; }).join('')+'</select></div>';
+  }).join('');
+  return '<details style="margin-top:8px"'+(window._authOpen[p.id]?' open':'')+' ontoggle="window._authOpen[\''+p.id+'\']=this.open"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:#6495ed">🔧 Uprawnienia i zakładki</summary>'+
+    '<div style="font-size:11px;color:var(--muted);margin:6px 0 2px;line-height:1.5">Wyłączona funkcja ukrywa zakładkę dla tego profilu, a zapisy są blokowane też na serwerze. Zakładki Admin i Serwer widzi tylko administrator. Zgoda czasowa wygasa sama.</div>'+rows+'</details>';
+}
+window.authSetPerm=function(id,fn,sel){
+  var v=sel.value; if(!v) return; var w=v, g='';
+  if(v.indexOf('czas:')===0){ w='czas'; g=v.slice(5); }
+  sel.disabled=true;
+  adm('setperm',{id:id,fn:fn,wart:w,godz:g}).then(function(r){ if(!(r&&r.ok)) alert(errTxt(r)); adminRender(); });
+};
 function adminRender(){
   var box=document.getElementById('authAdminBox'); if(!box) return;
   var a=window._auth;
@@ -7707,7 +8568,7 @@ function adminRender(){
           '<button type="button" style="'+bt+'" onclick="authAdminOp(\'code\',\''+p.id+'\')">🔑 Nowy kod</button>'+
           (me?'':'<button type="button" style="'+bt+'" onclick="authAdminOp(\'status\',\''+p.id+'\')">'+(susp?'▶ Przywróć':'⏸ Zawieś')+'</button>'+
                '<button type="button" style="'+bt+';color:#e74c3c" onclick="authAdminOp(\'delete\',\''+p.id+'\')">🗑 Usuń</button>')+
-        '</div></div>';
+        '</div>'+permBox(p,r.slownik)+'</div>';
     });
     h+='<div style="margin-top:12px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:700;margin-bottom:6px">Nowy profil</div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="authNewName" placeholder="Imię i nazwisko (podpis edycji)" style="'+sel+';flex:2;min-width:160px">'+
@@ -7719,11 +8580,182 @@ function adminRender(){
 window.authAdminRender=adminRender;
 
 // ── Start ─────────────────────────────────────────────────────────────
-document.addEventListener('visibilitychange',function(){ if(!document.hidden){ var s=load(); if(s.tok && Date.now()-(s.sprawdzono||0)>10*60*1000) verify(); } });
+document.addEventListener('visibilitychange',function(){ if(!document.hidden){ var s=load(); if(s.tok && Date.now()-(s.sprawdzono||0)>10*60*1000) verify(); else if(s.tok){ ui(); scheduleExpiry(); } } });
 setInterval(function(){ if(load().tok) verify(); },RECHECK_MS);
 window.addEventListener('load',function(){ setTimeout(ui,60); });
 ui();
 startup();
+})();
+</script>
+
+<script>
+// ═══ LISTY KONTROLNE GLOBALNE (klient) ═══════════════════════════════
+// Admin edytuje listę lokalnie; przycisk „Zastosuj dla wszystkich” publikuje zmiany na serwer jednym ruchem.
+// Pozostałe telefony pobierają wersję globalną same (bez nadpisywania niezatwierdzonych zmian admina).
+(function(){
+'use strict';
+var K_VER='pp_cl_ver', K_SRV='pp_cl_srv';
+var _saveCL=window.saveCL, _saveTypes=window.saveTypes;
+var remote=null, deferredUi=false, busy=false, lastSync=0, statusTxt='';
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function ver(){ return Number(localStorage.getItem(K_VER)||0); }
+function srv(){ try{ return JSON.parse(localStorage.getItem(K_SRV)||'null')||{typy:null,cl:{}}; }catch(e){ return {typy:null,cl:{}}; } }
+function baseline(){ var s=srv(), cl=clone(CL_BUILTIN); Object.keys(s.cl||{}).forEach(function(k){ cl[k]=s.cl[k]; }); return {cl:cl,typy:s.typy||clone(DEFAULT_TYPES)}; }
+function nItem(i){ return {id:String(i.id),l:String(i.l||''),n:String(i.n||''),scope:String(i.scope||''),hidden:!!i.hidden}; }
+function nList(a){ return (a||[]).map(nItem); }
+function nType(t){ var o={}; Object.keys(t).sort().forEach(function(k){ if(k==='hidden'){ if(t[k]) o[k]=true; } else o[k]=t[k]; }); return o; }
+function same(a,b){ return JSON.stringify(a)===JSON.stringify(b); }
+
+// co różni lokalną wersję od globalnej
+function diff(){
+  var b=baseline(), loc=getCL(), out={zm:{},usun:[],typyZm:false,opis:[],pending:false}, keys={};
+  Object.keys(loc).forEach(function(k){ keys[k]=1; }); Object.keys(b.cl).forEach(function(k){ keys[k]=1; });
+  Object.keys(keys).forEach(function(k){
+    var l=loc[k], bb=b.cl[k];
+    if(!l) return;
+    if(!bb){ out.zm[k]=l; out.opis.push(k+': nowa lista ('+l.length+' pkt)'); return; }
+    var a=nList(l), c=nList(bb); if(same(a,c)) return;
+    out.zm[k]=l;
+    var byId={}, ids2={}, dod=0, zmn=0, usn=0;
+    c.forEach(function(i){ byId[i.id]=i; });
+    a.forEach(function(i){ ids2[i.id]=1; if(!byId[i.id]) dod++; else if(!same(i,byId[i.id])) zmn++; });
+    c.forEach(function(i){ if(!ids2[i.id]) usn++; });
+    var t=[]; if(dod) t.push('+'+dod+' nowych'); if(zmn) t.push(zmn+' zmienionych'); if(usn) t.push(usn+' usuniętych'); if(!t.length) t.push('zmieniona kolejność');
+    out.opis.push(k+': '+t.join(', '));
+  });
+  if(!same(getTypes().map(nType), b.typy.map(nType))){ out.typyZm=true; out.opis.push('typy instalacji: zmienione'); }
+  out.pending=Object.keys(out.zm).length>0 || out.typyZm;
+  return out;
+}
+
+// ── odświeżanie formularza bez psucia wpisywanego protokołu ──
+function dirty(){ var o=document.getElementById('obiekt'); return !!(o && String(o.value||'').trim()); }
+function uiRefresh(force){
+  if(!force && dirty()){ deferredUi=true; render(); return; }
+  deferredUi=false;
+  var sel=document.getElementById('typInstalacji'), keep=sel?sel.value:'';
+  try{ if(typeof rebuildTypSelect==='function') rebuildTypSelect(); }catch(e){}
+  try{ var s2=document.getElementById('typInstalacji'); if(s2 && keep && Array.prototype.some.call(s2.options,function(o){ return o.value===keep; })) s2.value=keep; }catch(e){}
+  try{ if(typeof updateChecklist==='function') updateChecklist(); }catch(e){}
+  try{ if(typeof adminRefreshTypSelect==='function' && document.getElementById('adminTypSelect')) adminRefreshTypSelect(); }catch(e){}
+  try{ if(typeof adminRenderTypes==='function' && document.getElementById('adminTypyList')) adminRenderTypes(); }catch(e){}
+  try{ if(typeof adminRenderChecklist==='function' && document.getElementById('adminChkList')) adminRenderChecklist(); }catch(e){}
+  render();
+}
+function applyGlobal(res){
+  var cl=clone(CL_BUILTIN); Object.keys(res.cl||{}).forEach(function(k){ cl[k]=res.cl[k]; });
+  _saveCL(cl); if(res.typy) _saveTypes(res.typy);
+  localStorage.setItem(K_VER,String(res.ver));
+  localStorage.setItem(K_SRV,JSON.stringify({typy:res.typy||null,cl:res.cl||{}}));
+  remote=null; uiRefresh(false);
+}
+
+// ── JSONP do GAS (token dokleja wczesny skrypt w <head>) ──
+function jp(params,ms){
+  return new Promise(function(resolve){
+    var url=localStorage.getItem('serverUrl')||''; if(!url){ resolve(null); return; }
+    var cb='cb_cl_'+Date.now()+'_'+Math.floor(Math.random()*1e6), done=false, s=document.createElement('script'), tm;
+    function fin(v){ if(done) return; done=true; clearTimeout(tm); try{ delete window[cb]; }catch(e){ window[cb]=undefined; } if(s.parentNode) s.parentNode.removeChild(s); resolve(v); }
+    tm=setTimeout(function(){ fin(null); }, ms||8000);
+    window[cb]=function(r){ fin(r||null); }; s.onerror=function(){ fin(null); };
+    var q=Object.keys(params).map(function(k){ return encodeURIComponent(k)+'='+encodeURIComponent(params[k]); }).join('&');
+    s.src=url+(url.indexOf('?')<0?'?':'&')+q+'&callback='+cb;
+    document.body.appendChild(s);
+  });
+}
+function canKeepLocal(){ return localStorage.getItem('pp_auth_tryb')!=='wymagany' || !!(window.authCanAdmin && window.authCanAdmin()); }
+function sync(force){
+  if(busy) return Promise.resolve();
+  if(!force && Date.now()-lastSync<90000) return Promise.resolve();
+  lastSync=Date.now();
+  return jp({clGet:'1',have:ver()},8000).then(function(r){
+    if(!r || !r.ok || r.none || r.same){ remote=null; render(); return; }
+    if(diff().pending && canKeepLocal()){ remote=r; render(); return; }   // admin: nie nadpisujemy niezatwierdzonych zmian
+    // urządzenie bez prawa publikowania (przy włączonej autoryzacji) zawsze dostaje wersję globalną
+    applyGlobal(r);
+  });
+}
+
+// ── publikacja: „Zastosuj dla wszystkich” ──
+function publish(){
+  if(busy) return;
+  if(localStorage.getItem('pp_auth_tryb')==='wymagany' && !(window.authCanAdmin && window.authCanAdmin())){
+    alert('Zastosowanie dla wszystkich wymaga zalogowania na tym urządzeniu profilem administratora.'); return; }
+  var d=diff(); if(!d.pending){ if(typeof toast==='function') toast('Brak zmian do zastosowania'); return; }
+  if(!confirm('Zastosować dla WSZYSTKICH?\n\n'+d.opis.join('\n')+'\n\nW arkuszu, w zakładkach zmienionych typów, powstanie nowa zablokowana linia struktury (dotychczasowe protokoły zostają nad nią). Nowy typ dostanie własną zakładkę przy pierwszym protokole.')) return;
+  var payload={base:ver(),zm:d.zm,usun:d.usun}; if(d.typyZm) payload.typy=getTypes();
+  var b64=btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_');
+  var sid='p'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36), chunks=[];
+  for(var i=0;i<b64.length;i+=2800) chunks.push(b64.slice(i,i+2800));
+  busy=true; statusTxt='⏳ Wysyłanie ('+chunks.length+' cz.)…'; render();
+  var p=Promise.resolve();
+  chunks.forEach(function(c,i){ p=p.then(function(){ return jp({clPub:'chunk',sid:sid,i:i,d:c},12000).then(function(r){ if(!r||!r.ok) throw (r||{powod:'siec'}); }); }); });
+  p.then(function(){ return jp({clPub:'commit',sid:sid,k:chunks.length},25000); }).then(function(r){
+    busy=false; statusTxt='';
+    if(r && r.ok){
+      var s=srv(), cl=s.cl||{}; Object.keys(d.zm).forEach(function(k){ cl[k]=clone(d.zm[k]); }); d.usun.forEach(function(k){ delete cl[k]; });
+      localStorage.setItem(K_SRV,JSON.stringify({typy:d.typyZm?clone(getTypes()):(s.typy||null),cl:cl})); localStorage.setItem(K_VER,String(r.ver));
+      remote=null; render();
+      if(typeof toast==='function') toast('✅ Zastosowano dla wszystkich (wersja '+r.ver+')'+((r.arkusze&&r.arkusze.length)?' · nowa linia w: '+r.arkusze.join(', '):''));
+      return;
+    }
+    fail(r);
+  }).catch(function(e){ busy=false; statusTxt=''; fail(e); });
+}
+function fail(r){
+  var m='Nie udało się zastosować zmian.';
+  if(!r) m='Brak połączenia z serwerem. Zmiany zostają lokalnie — spróbuj ponownie.';
+  else if(r.powod==='konflikt'){ m='Ktoś inny zmienił listy w międzyczasie. Pobierz wersję globalną i nanieś zmiany ponownie.'; sync(true); }
+  else if(r.powod==='brak_uprawnien'||r.powod==='brak_autoryzacji') m='Brak uprawnień — potrzebny profil administratora.';
+  else if(r.powod==='dane') m='Serwer odrzucił dane (np. zdublowany identyfikator punktu).';
+  render(); alert(m);
+}
+function discard(){
+  if(!confirm('Odrzucić Twoje niezastosowane zmiany i wrócić do wersji globalnej?')) return;
+  var b=baseline(); _saveCL(b.cl); _saveTypes(b.typy); uiRefresh(true);
+}
+function pull(){
+  if(!remote) return;
+  if(!confirm('Pobrać wersję globalną? Nadpisze Twoje niezastosowane zmiany.')) return;
+  applyGlobal(remote);
+}
+
+// ── panel admina (pod edytorem listy kontrolnej) ──
+function render(){
+  var box=document.getElementById('clGlobalBox'); if(!box) return;
+  var d=diff(), v=ver(), h='';
+  if(d.pending){
+    h+='<div style="background:rgba(243,156,18,.1);border:1px solid rgba(243,156,18,.4);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.6"><b style="color:var(--orange)">⏳ Niezastosowane zmiany (widzisz je tylko Ty)</b><br>'+d.opis.map(esc).join('<br>')+'</div>';
+    h+='<button type="button" class="btn btn-red" id="clBtnPub" style="width:100%;margin:0 0 8px"'+(busy?' disabled':'')+'>✅ Zastosuj dla wszystkich</button>';
+    h+='<button type="button" class="btn btn-ghost" id="clBtnDiscard" style="width:100%;margin:0"'+(busy?' disabled':'')+'>↩ Odrzuć moje zmiany</button>';
+  } else {
+    h+='<div style="font-size:13px;color:var(--green);margin-bottom:8px">✅ Brak niezastosowanych zmian'+(v?(' · wersja globalna '+v):' · jeszcze nie publikowano')+'</div>';
+    h+='<button type="button" class="btn btn-ghost" id="clBtnPub" style="width:100%;margin:0;opacity:.5" disabled>✅ Zastosuj dla wszystkich</button>';
+  }
+  if(statusTxt) h+='<div style="font-size:13px;margin-top:8px">'+esc(statusTxt)+'</div>';
+  if(remote) h+='<div style="margin-top:10px;font-size:13px;line-height:1.5;background:rgba(100,149,237,.1);border:1px solid rgba(100,149,237,.4);border-radius:10px;padding:10px 12px">Na serwerze jest nowsza wersja list (v'+esc(remote.ver)+', '+esc(remote.kto||'')+', '+esc(String(remote.kiedy||'').slice(0,16))+').<br><button type="button" class="btn btn-ghost" id="clBtnPull" style="margin:8px 0 0">⬇ Pobierz (nadpisze moje zmiany)</button></div>';
+  h+='<div style="font-size:12px;color:var(--muted);line-height:1.5;margin-top:10px">Zmiany w edytorze obowiązują tylko u Ciebie, dopóki nie klikniesz przycisku. Zmiana punktów = w arkuszu nowa zablokowana linia struktury w zakładce typu (stare protokoły zostają nad nią). Nowy typ instalacji = nowa zakładka w arkuszu przy pierwszym protokole.</div>';
+  box.innerHTML=h;
+  var a=document.getElementById('clBtnPub'); if(a && !a.disabled) a.addEventListener('click',publish);
+  var b=document.getElementById('clBtnDiscard'); if(b) b.addEventListener('click',discard);
+  var c=document.getElementById('clBtnPull'); if(c) c.addEventListener('click',pull);
+}
+window.clGlobalRender=render;
+window.clGlobalSync=function(){ return sync(true); };
+
+// każda zmiana w edytorze odświeża stan przycisku
+window.saveCL=function(cl){ _saveCL(cl); try{ render(); }catch(e){} };
+window.saveTypes=function(t){ _saveTypes(t); try{ render(); }catch(e){} };
+// odroczone odświeżenie formularza po wysłaniu/wyczyszczeniu protokołu
+var _rf=window.resetForm;
+if(typeof _rf==='function') window.resetForm=function(){ var r=_rf.apply(this,arguments); if(deferredUi) setTimeout(function(){ uiRefresh(false); },0); return r; };
+
+window.addEventListener('pp-auth',function(){ sync(true); });
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) sync(false); });
+setInterval(function(){ sync(false); },10*60*1000);
+setTimeout(function(){ sync(true); },2500);
 })();
 </script>
 
