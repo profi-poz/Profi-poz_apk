@@ -404,8 +404,8 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
             <option value="PSP">PSP – System Powiadamiania Pożarowego</option>
             <option value="DSP">DSP – Detekcja i Sygnalizacja Pożaru</option>
             <option value="SUG">SUG – Stałe Urządzenia Gaśnicze</option>
-            <option value="GASN">Gaśnice – przegląd sprzętu (rozpiska)</option>
-            <option value="HYDR">Hydranty – pomiar ciśnień (rozpiska)</option>
+            <option value="GASN">Gaśnice – przegląd sprzętu</option>
+            <option value="HYDR">Hydranty – pomiar ciśnień</option>
             <option value="ODD_EL">Oddymianie elektryczne (uproszczony)</option>
             <option value="ODD_PN">Oddymianie pneumatyczne (uproszczony)</option>
             <option value="ODD_GR">Oddymianie grawitacyjne</option>
@@ -2057,6 +2057,9 @@ function updateChecklist() {
   const _mc = document.getElementById('modelCentrali'), _lc = document.getElementById('lokalizacjaCentral');
   const _mr = _mc && _mc.closest('.row2'), _lf = _lc && _lc.closest('.field');
   if (_mr) _mr.style.display = isTab ? 'none' : ''; if (_lf) _lf.style.display = isTab ? 'none' : '';
+  const _rp = document.getElementById('rodzajPrzegladu'), _rpf = _rp && _rp.closest('.field');   // gaśnice/hydranty to zawsze przegląd
+  if (isTab && _rp && _rp.value !== 'przeglad') _rp.value = 'przeglad';
+  if (_rpf) _rpf.style.display = isTab ? 'none' : '';
   if (cardSerwis) cardSerwis.style.display  = isAwaryjny ? '' : 'none';
   if (cardCl)     cardCl.style.display      = (isAwaryjny || isDSG || isTab) ? 'none' : '';
   if (cardDSG)    cardDSG.style.display     = isDSG ? '' : 'none';
@@ -3563,8 +3566,8 @@ const DEFAULT_TYPES = [
   {key:'PSP',    label:'PSP – System Powiadamiania Pożarowego'},
   {key:'DSP',    label:'DSP – Detekcja i Sygnalizacja Pożaru'},
   {key:'SUG',    label:'SUG – Stałe Urządzenia Gaśnicze'},
-  {key:'GASN',   label:'Gaśnice – przegląd sprzętu (rozpiska)'},
-  {key:'HYDR',   label:'Hydranty – pomiar ciśnień (rozpiska)'},
+  {key:'GASN',   label:'Gaśnice – przegląd sprzętu'},
+  {key:'HYDR',   label:'Hydranty – pomiar ciśnień'},
   {key:'ODD_EL', label:'Oddymianie elektryczne (uproszczony)'},
   {key:'ODD_PN', label:'Oddymianie pneumatyczne (uproszczony)'},
   {key:'ODD_GR', label:'Oddymianie grawitacyjne'},
@@ -4422,10 +4425,8 @@ function autocompleteObiekt(val) {
   let matches = _obiektyCache.filter(o => {
     if (!o.obiekt.toLowerCase().includes(q)) return false;
     if (!o.typ || !typAkt) return true; // brak typu = pokaż zawsze
-    if (isTabTyp(typAkt)) return true;   // rozpiska gaśnic/hydrantów: dowolny obiekt z listy
     return o.typ.toUpperCase() === typAkt;
   });
-  if (isTabTyp(typAkt)) { const seen = {}; matches = matches.filter(function(o){ const k = o.obiekt.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; }); }
   matches = matches.slice(0, 12);
 
   if (!matches.length) { list.style.display='none'; return; }
