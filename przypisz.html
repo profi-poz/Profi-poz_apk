@@ -99,12 +99,13 @@ function norm(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]
 function auth(){ try{ return JSON.parse(LS.getItem('pp_auth')||'null')||{}; }catch(e){ return {}; } }
 function toast(m){ var t=el('div','toast',m); document.body.appendChild(t); setTimeout(function(){ t.remove(); },4200); }
 var JPERR=null;
+function jpDiag(url){ if(!url||!window.fetch) return Promise.resolve(''); return fetch(url,{cache:'no-store'}).then(function(r){ return r.text().then(function(t){ return 'HTTP '+r.status+' · '+(r.headers.get('content-type')||'?')+' · '+t.replace(/\s+/g,' ').slice(0,260); }); }).catch(function(e){ return 'odczyt odpowiedzi nieudany: '+e; }); }
 function jp(params,ms){
   return new Promise(function(resolve){
     var url=(LS.getItem('serverUrl')||'').split('?')[0]; if(!url){ resolve({ok:0,powod:'brak_adresu'}); return; }
     var a=auth(), cb='cb_asg_'+Date.now()+'_'+Math.floor(Math.random()*1e6), done=false, s=document.createElement('script'), tm;
     function fin(v){ if(done) return; done=true; clearTimeout(tm); try{ delete window[cb]; }catch(e){ window[cb]=undefined; } if(s.parentNode) s.parentNode.removeChild(s); resolve(v); }
-    var t0=Date.now(); tm=setTimeout(function(){ JPERR={why:'brak odpowiedzi po '+Math.round((Date.now()-t0)/1000)+' s',ms:Date.now()-t0}; fin(null); },ms||15000); window[cb]=function(r){ fin(r||null); }; s.onerror=function(){ JPERR={why:'przeglądarka nie załadowała odpowiedzi serwera (błąd sieci/adresu) po '+(Date.now()-t0)+' ms',ms:Date.now()-t0}; fin(null); };
+    var t0=Date.now(); tm=setTimeout(function(){ JPERR={url:s.src,why:'brak odpowiedzi po '+Math.round((Date.now()-t0)/1000)+' s',ms:Date.now()-t0}; fin(null); },ms||15000); window[cb]=function(r){ fin(r||null); }; s.onerror=function(){ JPERR={url:s.src,why:'przeglądarka nie załadowała odpowiedzi serwera (błąd sieci/adresu) po '+(Date.now()-t0)+' ms',ms:Date.now()-t0}; fin(null); };
     var q=Object.keys(params).map(function(k){ return encodeURIComponent(k)+'='+encodeURIComponent(params[k]); }).join('&');
     if(a.tok) q+='&_pid='+encodeURIComponent(a.pid)+'&_tok='+encodeURIComponent(a.tok);
     s.src=url+'?'+q+'&callback='+cb; document.body.appendChild(s);
@@ -114,7 +115,7 @@ function big(op,payload){
   var b64=btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_');
   var sid='g'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36), ch=[], i, p=Promise.resolve();
   for(i=0;i<b64.length;i+=2800) ch.push(b64.slice(i,i+2800));
-  ch.forEach(function(c,k){ p=p.then(function(){ return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r){ if(r&&r.ok) return; if(r) throw r; return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r2){ if(r2&&r2.ok) return; throw (r2||{powod:'siec',message:'siec: '+(JPERR?JPERR.why:'brak odpowiedzi')+' (porcja '+(k+1)+'/'+ch.length+', długość adresu ok. '+c.length+' znaków)'}); }); }); }); });
+  ch.forEach(function(c,k){ p=p.then(function(){ return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r){ if(r&&r.ok) return; if(r) throw r; return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r2){ if(r2&&r2.ok) return; if(r2) throw r2; return jpDiag(JPERR&&JPERR.url).then(function(t){ throw {powod:'siec',message:'siec: '+(JPERR?JPERR.why:'brak odpowiedzi')+' (porcja '+(k+1)+'/'+ch.length+'). Odpowiedź serwera: '+(t||'brak')}; }); }); }); }); });
   return p.then(function(){ return jp({big:'commit',sid:sid,k:ch.length,op:op},90000); });
 }
 function banner(kind,msg){ var b=$('banner'); b.innerHTML=''; if(kind) b.appendChild(el('div','banner '+kind,msg)); }
