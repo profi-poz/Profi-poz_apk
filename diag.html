@@ -1,0 +1,30 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnostyka</title><body style="font:16px sans-serif;padding:12px">
+<h3>Diagnostyka zapisu</h3><button id="go" style="font-size:18px;padding:10px 16px">Uruchom test</button><pre id="out" style="white-space:pre-wrap"></pre>
+<script>
+var LS=window.localStorage, out=document.getElementById('out');
+function auth(){ try{ return JSON.parse(LS.getItem('pp_auth')||'null')||{}; }catch(e){ return {}; } }
+function jp(params,tok){ return new Promise(function(res){
+  var url=(LS.getItem('serverUrl')||'').split('?')[0], a=auth(), cb='cb_d_'+Date.now()+Math.floor(Math.random()*1e6), s=document.createElement('script'), t0=Date.now(), done=false;
+  function fin(v){ if(done)return; done=true; clearTimeout(tm); delete window[cb]; s.remove(); res(v); }
+  var tm=setTimeout(function(){ fin('TIMEOUT 10s'); },10000);
+  window[cb]=function(r){ fin('OK '+(Date.now()-t0)+'ms '+JSON.stringify(r).slice(0,110)); };
+  s.onerror=function(){ fin('BŁĄD (przeglądarka odrzuciła) '+(Date.now()-t0)+'ms'); };
+  var q=Object.keys(params).map(function(k){ return encodeURIComponent(k)+'='+encodeURIComponent(params[k]); }).join('&');
+  if(tok&&a.tok) q+='&_pid='+encodeURIComponent(a.pid)+'&_tok='+encodeURIComponent(a.tok);
+  s.src=url+'?'+q+'&callback='+cb; document.body.appendChild(s); }); }
+var T=[
+ ['1 katGet (kontrola)',{katGet:'1',have:''}],
+ ['2 big=chunk, bez tokenu',{big:'chunk',sid:'t1',i:0,d:'QUJD'},0],
+ ['3 big=chunk + token',{big:'chunk',sid:'t1',i:0,d:'QUJD'}],
+ ['4 samo big=chunk',{big:'chunk'}],
+ ['5 sid,i,d bez big',{sid:'t1',i:0,d:'QUJD'}],
+ ['6 big=commit + token',{big:'commit',sid:'t1',k:1,op:'kat'}],
+ ['7 inne nazwy (bx,bs,bi,bd)',{bx:'chunk',bs:'t1',bi:0,bd:'QUJD'}],
+ ['8 big=chunk + d długie (2800)',{big:'chunk',sid:'t1',i:0,d:new Array(2801).join('A')}]
+];
+document.getElementById('go').onclick=function(){
+  out.textContent='Token: '+(auth().tok?'jest':'BRAK')+'\nAdres: '+((LS.getItem('serverUrl')||'BRAK').slice(0,50))+'...\n\n';
+  T.reduce(function(p,t){ return p.then(function(){ return jp(t[1],t[2]!==0).then(function(r){ out.textContent+=t[0]+'\n   → '+r+'\n'; }); }); },Promise.resolve()).then(function(){ out.textContent+='\nGOTOWE — zrób zdjęcie tego ekranu.'; });
+};
+</script></body></html>
