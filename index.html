@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 154</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 155</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -2507,10 +2507,10 @@ async function ppBigSend(op, payload) {
   for (let i = 0; i < b64.length; i += 2800) chunks.push(b64.slice(i, i + 2800));
   for (let i = 0; i < chunks.length; i++) {
     let r = null;
-    for (let t = 0; t < 2 && !(r && r.ok); t++) r = await ppJp({ big:'chunk', sid:sid, i:i, d:chunks[i] }, 12000);
+    for (let t = 0; t < 2 && !(r && r.ok); t++) r = await ppJp({ big:'chunk', bs:sid, bn:i, bd:chunks[i] }, 12000);
     if (!r || !r.ok) return r || { ok:0, powod:'siec' };
   }
-  return (await ppJp({ big:'commit', sid:sid, k:chunks.length, op:op }, 25000)) || { ok:0, powod:'siec' };
+  return (await ppJp({ big:'commit', bs:sid, bk:chunks.length, bo:op }, 25000)) || { ok:0, powod:'siec' };
 }
 // czy protokół o tym uid jest już w arkuszu (kilka prób — arkusz bywa chwilę w tyle)
 async function ppPotwierdzUid(d, proby) {
@@ -8853,8 +8853,8 @@ function publish(){
   for(var i=0;i<b64.length;i+=2800) chunks.push(b64.slice(i,i+2800));
   busy=true; statusTxt='⏳ Wysyłanie ('+chunks.length+' cz.)…'; render();
   var p=Promise.resolve();
-  chunks.forEach(function(c,i){ p=p.then(function(){ return jp({clPub:'chunk',sid:sid,i:i,d:c},12000).then(function(r){ if(!r||!r.ok) throw (r||{powod:'siec'}); }); }); });
-  p.then(function(){ return jp({clPub:'commit',sid:sid,k:chunks.length},25000); }).then(function(r){
+  chunks.forEach(function(c,i){ p=p.then(function(){ return jp({clPub:'chunk',bs:sid,bn:i,bd:c},12000).then(function(r){ if(!r||!r.ok) throw (r||{powod:'siec'}); }); }); });
+  p.then(function(){ return jp({clPub:'commit',bs:sid,bk:chunks.length},25000); }).then(function(r){
     busy=false; statusTxt='';
     if(r && r.ok){
       var s=srv(), cl=s.cl||{}; Object.keys(d.zm).forEach(function(k){ cl[k]=clone(d.zm[k]); }); d.usun.forEach(function(k){ delete cl[k]; });
