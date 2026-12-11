@@ -115,7 +115,7 @@ function big(op,payload){
   var b64=btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_');
   var sid='g'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36), ch=[], i, p=Promise.resolve();
   for(i=0;i<b64.length;i+=2800) ch.push(b64.slice(i,i+2800));
-  ch.forEach(function(c,k){ p=p.then(function(){ return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r){ if(r&&r.ok) return; if(r) throw r; return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r2){ if(r2&&r2.ok) return; if(r2) throw r2; return jpDiag(JPERR&&JPERR.url).then(function(t){ throw {powod:'siec',message:'siec: '+(JPERR?JPERR.why:'brak odpowiedzi')+' (porcja '+(k+1)+'/'+ch.length+'). Odpowiedź serwera: '+(t||'brak')}; }); }); }); }); });
+  ch.forEach(function(c,k){ p=p.then(function(){ return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r){ if(r&&r.ok) return; if(r) throw r; return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r2){ if(r2&&r2.ok) return; if(r2) throw r2; return jpDiag(JPERR&&JPERR.url).then(function(t){ try{ if(JPERR&&JPERR.url&&confirm('DIAGNOSTYKA: otworzyć to żądanie w nowej karcie, żeby zobaczyć co zwraca Google? (zrób zdjęcie karty, bez paska adresu)')) window.open(JPERR.url,'_blank'); }catch(e){} throw {powod:'siec',message:'siec: '+(JPERR?JPERR.why:'brak odpowiedzi')+' (porcja '+(k+1)+'/'+ch.length+'). Odpowiedź serwera: '+(t||'brak')}; }); }); }); }); });
   return p.then(function(){ return jp({big:'commit',sid:sid,k:ch.length,op:op},90000); });
 }
 function banner(kind,msg){ var b=$('banner'); b.innerHTML=''; if(kind) b.appendChild(el('div','banner '+kind,msg)); }
