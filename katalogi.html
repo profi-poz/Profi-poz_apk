@@ -127,8 +127,8 @@ function big(op,payload){
   var b64=btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_');
   var sid='k'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36), ch=[], i, p=Promise.resolve();
   for(i=0;i<b64.length;i+=2800) ch.push(b64.slice(i,i+2800));
-  ch.forEach(function(c,k){ p=p.then(function(){ return jp({big:'chunk',sid:sid,i:k,d:c},12000).then(function(r){ if(!r||!r.ok) throw (r||{powod:'siec'}); }); }); });
-  return p.then(function(){ return jp({big:'commit',sid:sid,k:ch.length,op:op},30000); });
+  ch.forEach(function(c,k){ p=p.then(function(){ return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r){ if(!r||!r.ok) throw (r||{powod:'siec'}); }); }); });
+  return p.then(function(){ return jp({big:'commit',sid:sid,k:ch.length,op:op},90000); });
 }
 
 // ── dane ──
@@ -257,8 +257,9 @@ function run(ops,okMsg){
     }
     updateBar();
     if(r&&r.powod==='brak_uprawnien'){ CAN_WRITE=false; banner(); alert('Brak uprawnień do zmiany katalogów.'); }
-    else alert('Nie udało się zapisać ('+((r&&r.powod)||'brak połączenia')+'). Nic nie zostało zmienione.');
-  }).catch(function(){ BUSY=false; updateBar(); alert('Nie udało się zapisać (brak połączenia). Nic nie zostało zmienione.'); });
+    else if(!r){ alert('Serwer nie odpowiedział na czas. Odświeżam listę — sprawdź, czy zmiana weszła (arkusz mógł ją już zapisać).'); return load(true); }
+    else alert('Nie udało się zapisać ('+(r.message?('błąd serwera: '+r.message):(r.powod||'nieznany błąd'))+'). Sprawdź listę po odświeżeniu.');
+  }).catch(function(x){ BUSY=false; updateBar(); alert('Nie udało się wysłać zmian ('+((x&&(x.message||x.powod))||'brak odpowiedzi serwera')+'). Zmiana NIE została zapisana — spróbuj ponownie.'); });
 }
 function doMove(names,kat){
   var l=names.slice(0,6).map(show); if(names.length>6) l.push('… i '+(names.length-6)+' więcej');

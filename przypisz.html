@@ -113,8 +113,8 @@ function big(op,payload){
   var b64=btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_');
   var sid='g'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36), ch=[], i, p=Promise.resolve();
   for(i=0;i<b64.length;i+=2800) ch.push(b64.slice(i,i+2800));
-  ch.forEach(function(c,k){ p=p.then(function(){ return jp({big:'chunk',sid:sid,i:k,d:c},12000).then(function(r){ if(!r||!r.ok) throw (r||{powod:'siec'}); }); }); });
-  return p.then(function(){ return jp({big:'commit',sid:sid,k:ch.length,op:op},30000); });
+  ch.forEach(function(c,k){ p=p.then(function(){ return jp({big:'chunk',sid:sid,i:k,d:c},20000).then(function(r){ if(!r||!r.ok) throw (r||{powod:'siec'}); }); }); });
+  return p.then(function(){ return jp({big:'commit',sid:sid,k:ch.length,op:op},90000); });
 }
 function banner(kind,msg){ var b=$('banner'); b.innerHTML=''; if(kind) b.appendChild(el('div','banner '+kind,msg)); }
 function key(g){ return g.typ+'\u0001'+g.surowa; }
@@ -217,11 +217,12 @@ function apply(o,s){
   var ops=s.map(function(g){ return {refs:g.refs,z:g.surowa,na:o.obiekt}; });
   big('asg',{ops:ops}).then(function(r){
     BUSY=false;
-    if(!r||r.ok!==1){ toast(r&&r.powod==='brak_uprawnien'?'Brak uprawnień (zgoda mogła wygasnąć).':'Nie udało się zapisać — nic nie zmieniono. Spróbuj ponownie.'); updateBar(); return; }
+    if(!r){ toast('Serwer nie odpowiedział na czas — odświeżam listę, sprawdź czy przypisanie weszło.'); updateBar(); load(); return; }
+    if(r.ok!==1){ toast(r.powod==='brak_uprawnien'?'Brak uprawnień (zgoda mogła wygasnąć).':'Nie udało się zapisać ('+(r.message?('błąd serwera: '+r.message):(r.powod||'nieznany błąd'))+'). Spróbuj ponownie.'); updateBar(); return; }
     var pom=(r.pominiete||[]).length; SEL=new Set();
     toast('✅ Przypisano '+r.zmieniono+' protokół(ów)'+(pom?' · pominięto '+pom+' (typ się nie zgadza lub wiersz zmieniony)':''));
     load();
-  });
+  }).catch(function(x){ BUSY=false; updateBar(); toast('Nie udało się wysłać zmian ('+((x&&(x.message||x.powod))||'brak odpowiedzi serwera')+'). Nic nie zapisano.'); });
 }
 function undo(){
   if(!DATA||!DATA.ostatni) return;

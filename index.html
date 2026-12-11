@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 153</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 154</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -1676,56 +1676,58 @@ function tabRemInfo(rem) {
   if (d <= lim) return '<span style="color:#f39c12">do remontu do ' + tabEsc(rem) + '</span>';
   return '';
 }
-function tabRender() {
-  const el = document.getElementById('tabRows'); if (!el) return;
-  const typ = tabTyp(); if (!isTabTyp(typ)) return;
-  const rows = _tabStore[typ];
+const TAB_F = { set: 'tabSet', del: 'tabDel', spr: 'tabToggleSpr', re: 'tabRender' };
+function tabRowHtml(typ, r, i, F) {
   let h = '';
-  rows.forEach(function (r, i) {
-    const xBtn = '<button onclick="tabDel(' + i + ')" title="Usuń pozycję" style="background:none;border:none;color:#e74c3c;font-size:20px;cursor:pointer;padding:2px 6px;flex-shrink:0">✕</button>';
+    const xBtn = '<button onclick="' + F.del + '(' + i + ')" title="Usuń pozycję" style="background:none;border:none;color:#e74c3c;font-size:20px;cursor:pointer;padding:2px 6px;flex-shrink:0">✕</button>';
     const nr = '<span style="min-width:22px;text-align:center;font-weight:800;color:var(--muted);font-size:12px;flex-shrink:0">' + (i + 1) + '</span>';
     if (typ === 'HYDR') {
       h += '<div style="border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:8px;background:var(--surface2)">'
         + '<div style="display:flex;gap:6px;align-items:center">' + nr
-        + '<input type="text" value="' + tabEsc(r.lok) + '" placeholder="Lokalizacja hydrantu (opis)" oninput="tabSet(' + i + ',\'lok\',this.value)" style="' + TAB_INP + ';flex:1">' + xBtn + '</div>'
+        + '<input type="text" value="' + tabEsc(r.lok) + '" placeholder="Lokalizacja hydrantu (opis)" oninput="' + F.set + '(' + i + ',\'lok\',this.value)" style="' + TAB_INP + ';flex:1">' + xBtn + '</div>'
         + '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'
-        + '<label style="flex:0 0 64px;font-size:10px;color:var(--muted)">DN<input type="text" inputmode="numeric" value="' + tabEsc(r.dn) + '" oninput="tabSet(' + i + ',\'dn\',this.value)" style="' + TAB_INP + '"></label>'
-        + '<label style="flex:1;min-width:84px;font-size:10px;color:var(--muted)">Ciśn. statyczne [bar]<input type="text" inputmode="decimal" value="' + tabEsc(r.ps) + '" placeholder="' + tabEsc(r.pPs ? 'było ' + r.pPs : '') + '" oninput="tabSet(' + i + ',\'ps\',this.value)" style="' + TAB_INP + '"></label>'
-        + '<label style="flex:1;min-width:84px;font-size:10px;color:var(--muted)">Ciśn. dynamiczne [bar]<input type="text" inputmode="decimal" value="' + tabEsc(r.pd) + '" placeholder="' + tabEsc(r.pPd ? 'było ' + r.pPd : '') + '" oninput="tabSet(' + i + ',\'pd\',this.value)" style="' + TAB_INP + '"></label>'
+        + '<label style="flex:0 0 64px;font-size:10px;color:var(--muted)">DN<input type="text" inputmode="numeric" value="' + tabEsc(r.dn) + '" oninput="' + F.set + '(' + i + ',\'dn\',this.value)" style="' + TAB_INP + '"></label>'
+        + '<label style="flex:1;min-width:84px;font-size:10px;color:var(--muted)">Ciśn. statyczne [bar]<input type="text" inputmode="decimal" value="' + tabEsc(r.ps) + '" placeholder="' + tabEsc(r.pPs ? 'było ' + r.pPs : '') + '" oninput="' + F.set + '(' + i + ',\'ps\',this.value)" style="' + TAB_INP + '"></label>'
+        + '<label style="flex:1;min-width:84px;font-size:10px;color:var(--muted)">Ciśn. dynamiczne [bar]<input type="text" inputmode="decimal" value="' + tabEsc(r.pd) + '" placeholder="' + tabEsc(r.pPd ? 'było ' + r.pPd : '') + '" oninput="' + F.set + '(' + i + ',\'pd\',this.value)" style="' + TAB_INP + '"></label>'
         + '</div>'
-        + '<input type="text" value="' + tabEsc(r.uw) + '" placeholder="' + tabEsc(r.pUw ? 'Uwagi (poprzednio: ' + r.pUw + ')' : 'Uwagi') + '" oninput="tabSet(' + i + ',\'uw\',this.value)" style="' + TAB_INP + ';margin-top:6px">'
+        + '<input type="text" value="' + tabEsc(r.uw) + '" placeholder="' + tabEsc(r.pUw ? 'Uwagi (poprzednio: ' + r.pUw + ')' : 'Uwagi') + '" oninput="' + F.set + '(' + i + ',\'uw\',this.value)" style="' + TAB_INP + ';margin-top:6px">'
         + '</div>';
     } else {
       const ok = !!r.spr;
       h += '<div style="border:1px solid ' + (ok ? 'rgba(46,204,113,.5)' : 'var(--border)') + ';border-radius:10px;padding:8px;margin-bottom:8px;background:var(--surface2)">'
         + '<div style="display:flex;gap:6px;align-items:center">' + nr
-        + '<input type="text" value="' + tabEsc(r.lok) + '" placeholder="Lokalizacja" oninput="tabSet(' + i + ',\'lok\',this.value)" style="' + TAB_INP + ';flex:1">'
-        + '<button onclick="tabToggleSpr(' + i + ')" title="Sprawdzono" style="flex-shrink:0;width:44px;height:38px;border-radius:8px;border:2px solid ' + (ok ? '#2ecc71' : 'var(--border)') + ';background:' + (ok ? '#2ecc71' : 'var(--dark)') + ';color:' + (ok ? '#fff' : 'var(--muted)') + ';font-size:20px;font-weight:800;cursor:pointer">' + (ok ? '✓' : '') + '</button>'
+        + '<input type="text" value="' + tabEsc(r.lok) + '" placeholder="Lokalizacja" oninput="' + F.set + '(' + i + ',\'lok\',this.value)" style="' + TAB_INP + ';flex:1">'
+        + '<button onclick="' + F.spr + '(' + i + ')" title="Sprawdzono" style="flex-shrink:0;width:44px;height:38px;border-radius:8px;border:2px solid ' + (ok ? '#2ecc71' : 'var(--border)') + ';background:' + (ok ? '#2ecc71' : 'var(--dark)') + ';color:' + (ok ? '#fff' : 'var(--muted)') + ';font-size:20px;font-weight:800;cursor:pointer">' + (ok ? '✓' : '') + '</button>'
         + xBtn + '</div>'
         + '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'
-        + '<label style="flex:1;min-width:130px;font-size:10px;color:var(--muted)">Remont (data)<input type="date" value="' + tabEsc(r.rem) + '" onchange="tabSet(' + i + ',\'rem\',this.value);tabRender()" style="' + TAB_INP + '"></label>'
-        + '<label style="flex:1;min-width:110px;font-size:10px;color:var(--muted)">Stan<select onchange="tabSet(' + i + ',\'stan\',this.value);tabRender()" style="' + TAB_INP + '">'
+        + '<label style="flex:1;min-width:130px;font-size:10px;color:var(--muted)">Remont (data)<input type="date" value="' + tabEsc(r.rem) + '" onchange="' + F.set + '(' + i + ',\'rem\',this.value);' + F.re + '()" style="' + TAB_INP + '"></label>'
+        + '<label style="flex:1;min-width:110px;font-size:10px;color:var(--muted)">Stan<select onchange="' + F.set + '(' + i + ',\'stan\',this.value);' + F.re + '()" style="' + TAB_INP + '">'
         + '<option value=""' + (!r.stan ? ' selected' : '') + '>—</option><option value="rem"' + (r.stan === 'rem' ? ' selected' : '') + '>Do remontu</option><option value="kas"' + (r.stan === 'kas' ? ' selected' : '') + '>Do kasacji</option></select></label>'
         + '</div>'
         + '<div style="font-size:11px;margin-top:3px;min-height:14px">' + tabRemInfo(r.rem) + '</div>'
-        + '<input type="text" value="' + tabEsc(r.uw) + '" placeholder="' + tabEsc(r.pUw ? 'Uwagi (poprzednio: ' + r.pUw + ')' : 'Uwagi') + '" oninput="tabSet(' + i + ',\'uw\',this.value)" style="' + TAB_INP + '">'
+        + '<input type="text" value="' + tabEsc(r.uw) + '" placeholder="' + tabEsc(r.pUw ? 'Uwagi (poprzednio: ' + r.pUw + ')' : 'Uwagi') + '" oninput="' + F.set + '(' + i + ',\'uw\',this.value)" style="' + TAB_INP + '">'
         + '<details style="margin-top:6px"><summary style="font-size:11px;color:var(--muted);cursor:pointer">Wyposażenie: ' + tabEsc(r.wyp) + ' · ' + tabEsc(r.prod) + ' · ' + tabEsc(r.il) + ' szt.</summary>'
         + '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'
-        + '<input type="text" value="' + tabEsc(r.wyp) + '" placeholder="Wyposażenie" oninput="tabSet(' + i + ',\'wyp\',this.value)" style="' + TAB_INP + ';flex:2;min-width:150px">'
-        + '<input type="text" value="' + tabEsc(r.prod) + '" placeholder="Producent" oninput="tabSet(' + i + ',\'prod\',this.value)" style="' + TAB_INP + ';flex:1;min-width:100px">'
-        + '<input type="text" inputmode="numeric" value="' + tabEsc(r.il) + '" placeholder="Ilość" oninput="tabSet(' + i + ',\'il\',this.value)" style="' + TAB_INP + ';flex:0 0 60px">'
+        + '<input type="text" value="' + tabEsc(r.wyp) + '" placeholder="Wyposażenie" oninput="' + F.set + '(' + i + ',\'wyp\',this.value)" style="' + TAB_INP + ';flex:2;min-width:150px">'
+        + '<input type="text" value="' + tabEsc(r.prod) + '" placeholder="Producent" oninput="' + F.set + '(' + i + ',\'prod\',this.value)" style="' + TAB_INP + ';flex:1;min-width:100px">'
+        + '<input type="text" inputmode="numeric" value="' + tabEsc(r.il) + '" placeholder="Ilość" oninput="' + F.set + '(' + i + ',\'il\',this.value)" style="' + TAB_INP + ';flex:0 0 60px">'
         + '</div></details>'
         + '</div>';
     }
-  });
+  return h;
+}
+function tabRender() {
+  const el = document.getElementById('tabRows'); if (!el) return;
+  const typ = tabTyp(); if (!isTabTyp(typ)) return;
+  const rows = _tabStore[typ];
+  let h = '';
+  rows.forEach(function (r, i) { h += tabRowHtml(typ, r, i, TAB_F); });
   if (!rows.length) h = '<div style="color:var(--muted);font-size:13px;padding:10px 2px">Brak pozycji. Wybierz obiekt (lista wczyta się z poprzedniego protokołu) albo dodaj pozycje ręcznie.</div>';
   el.innerHTML = h;
   tabRenderZest();
 }
-function tabRenderZest() {
-  const el = document.getElementById('tabZest'); if (!el) return;
-  const typ = tabTyp(); const rows = _tabStore[typ] || [];
-  if (typ === 'HYDR') { el.innerHTML = '<b>Hydrantów: ' + rows.length + '</b>'; return; }
+function tabZestHtml(typ, rows) {
+  if (typ === 'HYDR') return '<b>Hydrantów: ' + rows.length + '</b>';
   const g = {}; const ord = [];
   rows.forEach(function (r) {
     const k = (r.wyp || '') + '|' + (r.prod || '');
@@ -1734,9 +1736,13 @@ function tabRenderZest() {
     if (r.stan === 'rem') g[k].rem++; if (r.stan === 'kas') g[k].kas++;
   });
   const spr = rows.filter(function (r) { return r.spr; }).length;
-  el.innerHTML = '<div style="margin-bottom:6px"><b>Sprawdzono ' + spr + ' z ' + rows.length + '</b></div>'
+  return '<div style="margin-bottom:6px"><b>Sprawdzono ' + spr + ' z ' + rows.length + '</b></div>'
     + ord.map(function (k) { const x = g[k]; return '<div style="padding:4px 0;border-top:1px solid var(--border)">' + tabEsc(x.wyp) + ' · ' + tabEsc(x.prod) + ' — <b>' + x.il + ' szt.</b>'
       + (x.rem ? ' · do remontu: <b>' + x.rem + '</b>' : '') + (x.kas ? ' · do kasacji: <b>' + x.kas + '</b>' : '') + '</div>'; }).join('');
+}
+function tabRenderZest() {
+  const el = document.getElementById('tabZest'); if (!el) return;
+  const typ = tabTyp(); el.innerHTML = tabZestHtml(typ, _tabStore[typ] || []);
 }
 function tabSet(i, k, v) { const r = tabRows()[i]; if (!r) return; r[k] = v; _tabDirty[tabTyp()] = true; if (k === 'il' || k === 'wyp' || k === 'prod') tabRenderZest(); }
 function tabToggleSpr(i) { const r = tabRows()[i]; if (!r) return; r.spr = !r.spr; _tabDirty[tabTyp()] = true; tabRender(); }
@@ -1872,6 +1878,159 @@ function tabDetailHtml(p) {
   }).join('');
   if (p.tabUwagi) h += '<div style="margin-top:10px;font-size:13px"><span style="color:var(--muted)">Uwagi przeglądu:</span> ' + tabEsc(p.tabUwagi) + '</div>';
   return h;
+}
+
+// ===================== EDYCJA wysłanego protokołu: gaśnice i hydranty =====================
+let _tabEd = null;   // { typ, rows } — edytowane pozycje (kopia, oryginał nietknięty do zapisu)
+const TED_F = { set: 'tedSet', del: 'tedDel', spr: 'tedSpr', re: 'tedRender' };
+function tabNormPoz(typ, arr) {
+  return (arr || []).filter(function (r) { return String(r.lok || '').trim() || r.spr || r.uw || r.ps || r.pd; }).map(function (r, i) {
+    const o = Object.assign({}, r); delete o.pUw; delete o.pPs; delete o.pPd; o.lp = i + 1; return o;
+  });
+}
+function tedRender() {
+  const el = document.getElementById('tedRows'); if (!el || !_tabEd) return;
+  let h = _tabEd.rows.map(function (r, i) { return tabRowHtml(_tabEd.typ, r, i, TED_F); }).join('');
+  if (!_tabEd.rows.length) h = '<div style="color:var(--muted);font-size:13px;padding:10px 2px">Brak pozycji — dodaj przynajmniej jedną.</div>';
+  el.innerHTML = h; tedZest();
+}
+function tedZest() { const el = document.getElementById('tedZest'); if (el && _tabEd) el.innerHTML = tabZestHtml(_tabEd.typ, _tabEd.rows); }
+function tedSet(i, k, v) { const r = _tabEd && _tabEd.rows[i]; if (!r) return; r[k] = v; if (k === 'il' || k === 'wyp' || k === 'prod') tedZest(); _edDraftSave(); }
+function tedSpr(i) { const r = _tabEd && _tabEd.rows[i]; if (!r) return; r.spr = !r.spr; tedRender(); _edDraftSave(); }
+function tedAll() {
+  if (!_tabEd || !_tabEd.rows.length) return;
+  const w = _tabEd.rows.every(function (r) { return r.spr; }); _tabEd.rows.forEach(function (r) { r.spr = !w; });
+  tedRender(); _edDraftSave();
+}
+function tedAdd() {
+  if (!_tabEd) return;
+  _tabEd.rows.push(tabNowyWiersz(_tabEd.typ, _tabEd.rows[_tabEd.rows.length - 1])); tedRender(); _edDraftSave();
+  setTimeout(function () { const el = document.getElementById('tedRows'); const last = el && el.lastElementChild; const inp = last && last.querySelector('input'); if (inp) { try { inp.focus(); inp.scrollIntoView({ block: 'center' }); } catch (e) {} } }, 50);
+}
+function tedDel(i) {
+  if (!_tabEd || !_tabEd.rows[i]) return; const r = _tabEd.rows[i];
+  if ((r.lok || r.uw || r.ps || r.pd || r.spr || r.stan) && !confirm('Usunąć pozycję ' + (i + 1) + (r.lok ? ' („' + r.lok + '”)' : '') + '?')) return;
+  _tabEd.rows.splice(i, 1); tedRender(); _edDraftSave();
+}
+function tedZamknij() { _tabEd = null; const m = document.getElementById('edycjaFormModal'); if (m) m.remove(); }
+function _pokazFormularzEdycjiTab(p, kto) {
+  const typ = p.typ;
+  _tabEd = { typ: typ, rows: tabParsePoz(p).map(function (r) { return Object.assign(tabNowyWiersz(typ), r); }) };
+  const overlay = document.createElement('div');
+  overlay.id = 'edycjaFormModal';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9000;overflow-y:auto;padding:20px;box-sizing:border-box';
+  const pola = [
+    { key: 'obiekt', label: 'Obiekt', type: 'textarea' },
+    { key: 'adres', label: 'Adres', type: 'textarea' },
+    { key: 'tabOd', label: 'Okres od', type: 'month' },
+    { key: 'tabDo', label: 'Okres do', type: 'month' },
+    { key: 'tabNastepny', label: 'Następny przegląd', type: 'month' },
+    { key: 'tabUwagi', label: 'Uwagi przeglądu', type: 'textarea' },
+    { key: 'infoKolejnySerwis', label: 'Info kolejny serwis', type: 'textarea' },
+    { key: 'adnotacjeBiuro', label: 'Adnotacje do biura', type: 'textarea' }
+  ];
+  const lab = function (t) { return '<label style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:4px">' + t + '</label>'; };
+  const inputsHtml = pola.map(function (f) {
+    let raw = p[f.key] !== undefined ? p[f.key] : ''; if (raw === '-' || raw === '—') raw = '';
+    const val = tabEsc(raw);
+    const st = 'width:100%;box-sizing:border-box;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:\'Barlow\',sans-serif;font-size:14px;padding:10px 12px;outline:none';
+    if (f.type === 'textarea') return '<div style="margin-bottom:12px">' + lab(f.label) + '<textarea data-key="' + f.key + '" style="' + st + ';resize:none;overflow:hidden;min-height:48px" oninput="this.style.height=\'auto\';this.style.height=(this.scrollHeight+2)+\'px\'">' + val + '</textarea></div>';
+    return '<div style="margin-bottom:12px">' + lab(f.label) + '<input type="month" data-key="' + f.key + '" value="' + val + '" style="' + st + '"></div>';
+  }).join('');
+  overlay.innerHTML =
+    '<div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:580px;margin:0 auto">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"><div><div style="font-size:18px;font-weight:800">✏️ Edycja protokołu</div>'
+    + '<div style="font-size:12px;color:#6495ed;margin-top:2px">Edytuje: <b>' + tabEsc(kto) + '</b></div></div>'
+    + '<button onclick="tedZamknij()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer">✕</button></div>'
+    + '<div style="background:var(--dark);border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:13px;color:var(--muted)"><b style="color:var(--text)">' + tabEsc(p.obiekt) + '</b> · ' + tabEsc(p.data) + ' · ' + tabEsc(TAB_TYPY[typ].nazwa) + '</div>'
+    + '<div id="edycjaInputy">' + inputsHtml + '</div>'
+    + '<div style="font-weight:700;margin:6px 0 8px;font-size:13px;color:var(--red2);text-transform:uppercase;letter-spacing:1px">Pozycje</div>'
+    + '<div style="display:flex;gap:8px;margin-bottom:10px">' + (typ === 'GASN' ? '<button type="button" onclick="tedAll()" style="flex:1;padding:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:13px;cursor:pointer">✓ Zaznacz wszystkie</button>' : '')
+    + '<button type="button" onclick="tedAdd()" style="flex:1;padding:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:13px;cursor:pointer">➕ Dodaj pozycję</button></div>'
+    + '<div id="tedRows"></div>'
+    + '<div id="tedZest" style="font-size:12px;margin:8px 0 4px"></div>'
+    + '<div style="margin-top:14px;margin-bottom:14px">' + lab('📝 Opis zmiany') + '<input id="edycjaOpis" placeholder="np. Uzupełniono remonty, poprawiono lokalizacje..." style="width:100%;box-sizing:border-box;background:var(--dark);border:1px solid #6495ed;border-radius:8px;color:var(--text);font-family:\'Barlow\',sans-serif;font-size:14px;padding:10px 12px;outline:none"></div>'
+    + '<div style="display:flex;gap:8px"><button onclick="tedZamknij()" style="flex:1;padding:13px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-family:\'Barlow\',sans-serif;font-size:14px;cursor:pointer">Anuluj</button>'
+    + '<button onclick="_zapiszEdycjeTab()" style="flex:2;padding:13px;background:var(--red);border:none;border-radius:10px;color:#fff;font-family:\'Barlow Condensed\',sans-serif;font-size:17px;font-weight:800;cursor:pointer;letter-spacing:.5px">💾 ZAPISZ ZMIANY</button></div>'
+    + '</div>';
+  document.body.appendChild(overlay);
+  overlay.querySelectorAll('textarea').forEach(function (t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; });
+  tedRender();
+  _edPodlaczWygode(p);
+}
+async function _zapiszEdycjeTab() {
+  const p = window._currentDetailProto; const kto = (typeof authCanEdit === 'function' && authCanEdit() && typeof authNazwa === 'function') ? authNazwa() : ((document.querySelector('#edycjaFormModal b') || {}).textContent || '?');
+  if (!p || _edBusy || !_tabEd) return;
+  const typ = p.typ;
+  const LAB = { obiekt:'Obiekt', adres:'Adres', tabOd:'Okres od', tabDo:'Okres do', tabNastepny:'Następny przegląd', tabUwagi:'Uwagi przeglądu', infoKolejnySerwis:'Info serwis', adnotacjeBiuro:'Adnotacje biuro' };
+  const zmiany = {}, poprzednie = {};
+  document.querySelectorAll('#edycjaInputy [data-key]').forEach(function (el) {
+    const key = el.dataset.key; if (!LAB[key]) return;
+    const nowa = el.value.trim();
+    let stara = p[key] !== undefined ? p[key] : ''; if (stara === '-' || stara === '—') stara = '';
+    stara = String(stara).trim();
+    if (nowa !== stara) { if (key === 'obiekt' && !nowa) return; zmiany[key] = nowa; poprzednie[key] = stara; }
+  });
+  const nowe = tabNormPoz(typ, _tabEd.rows), stare = tabNormPoz(typ, tabParsePoz(p));
+  if (!nowe.length) { toast('⚠️ Protokół musi mieć co najmniej jedną pozycję', 1); return; }
+  const pozZm = JSON.stringify(nowe) !== JSON.stringify(stare);
+  if (!Object.keys(zmiany).length && !pozZm) {
+    toast('ℹ️ Brak zmian do zapisania');
+    try { localStorage.removeItem(_edDraftKey(p)); } catch (e) {}
+    tedZamknij(); return;
+  }
+  let pozOpis = '';
+  if (pozZm) {
+    let ch = 0; for (let i = 0; i < Math.min(nowe.length, stare.length); i++) if (JSON.stringify(nowe[i]) !== JSON.stringify(stare[i])) ch++;
+    pozOpis = 'Pozycje: było ' + stare.length + ', jest ' + nowe.length + (ch ? ', zmienionych ' + ch : '');
+  }
+  const opis = document.getElementById('edycjaOpis')?.value.trim() || 'Edycja danych';
+  const now = new Date();
+  const kiedy = now.toLocaleDateString('pl') + ' ' + now.toLocaleTimeString('pl', { hour: '2-digit', minute: '2-digit' });
+  const opisZmian = Object.keys(zmiany).map(function (k) { return LAB[k] + ': "' + (poprzednie[k] || '—') + '" → "' + zmiany[k] + '"'; }).concat(pozOpis ? [pozOpis] : []).join('; ');
+  const historiaWpis = { kto: kto, kiedy: kiedy, opis: opis + (opisZmian ? ' [' + opisZmian + ']' : '') };
+
+  const lokalnie = function () {
+    const z = Object.assign({}, p, zmiany);
+    if (pozZm) { z.tabPoz = nowe; z.wynik = tabWynik(typ, nowe); }
+    z._historia = [historiaWpis].concat(p._historia || []);
+    const idx = protokoly.findIndex(function (x) { return String(x.id) === String(p.id); });
+    if (idx >= 0) protokoly[idx] = z; else protokoly.push(z);
+    localStorage.setItem(SK, JSON.stringify(protokoly));
+    const aidx = allProtokoly.findIndex(function (x) { return String(x.id) === String(p.id); });
+    if (aidx >= 0) allProtokoly[aidx] = z; else allProtokoly.unshift(z);
+    window._currentDetailProto = z;
+    try { localStorage.removeItem(_edDraftKey(p)); } catch (e) {}
+    tedZamknij();
+    renderHistory(); updateBadge();
+    setTimeout(function () { showDetailProto(z); }, 300);
+  };
+  if (p._niepotw) { lokalnie(); toast('✅ Zapisano w telefonie · protokół nie jest jeszcze w arkuszu — użyj „Wyślij ponownie”'); return; }
+  const url = localStorage.getItem('serverUrl');
+  if (!url) { toast('⚠️ Brak URL serwera — zmiany NIE zostały zapisane w arkuszu.', 1); return; }
+  const btn = document.querySelector('#edycjaFormModal button[onclick^="_zapiszEdycjeTab"]');
+  _edBusy = true; if (btn) { btn.disabled = true; btn.textContent = '⏳ Zapisuję w arkuszu…'; }
+  const payload = {
+    editId: window._edEditId || ('ed' + Date.now()),
+    uid: p.uid || '', typ: typ, obiekt0: p.obiekt, data0: p.data,
+    wyslano0: p.uid ? '' : (/^\d{4}-\d{2}-\d{2} /.test(p.wyslano || '') ? p.wyslano : ''),
+    zmiany: zmiany, historia: historiaWpis
+  };
+  if (pozZm) payload.tabPoz = JSON.stringify(nowe);
+  let r = null;
+  try { r = await ppBigSend('edit', payload); } catch (e) { r = null; }
+  _edBusy = false;
+  if (r && r.ok) { lokalnie(); toast('✅ Zapisano w arkuszu · ' + kto); return; }
+  if (btn) { btn.disabled = false; btn.textContent = '💾 SPRÓBUJ PONOWNIE'; }
+  const pw = r && r.powod;
+  const msg = !r ? 'Brak połączenia z serwerem — zmiany NIE zapisane w arkuszu. Dane zostają w formularzu, spróbuj ponownie.'
+    : pw === 'nie_znaleziono' ? 'Nie znaleziono tego protokołu w arkuszu (mógł zostać usunięty lub przeniesiony).'
+    : pw === 'niejednoznaczny' ? 'Kilka wierszy pasuje do tego protokołu — nie wiadomo, który poprawić. Zmiana wstrzymana.'
+    : pw === 'puste_pozycje' ? 'Protokół musi mieć co najmniej jedną pozycję.'
+    : pw === 'za_duzo_pozycji' ? 'Za dużo pozycji w jednym protokole (limit arkusza) — podziel obiekt na dwa.'
+    : (pw === 'brak_autoryzacji' || pw === 'brak_uprawnien') ? 'Brak autoryzacji urządzenia — zmiany nie zapisane.'
+    : 'Serwer odrzucił zmianę (' + (pw || 'błąd') + ').';
+  toast('❌ ' + msg, 1);
 }
 
 // ===================== PDF: gaśnice i hydranty (wzór: formularz serwisowy) =====================
@@ -2786,7 +2945,6 @@ function usunSerwisantPin(idx) {
 function edytujProtokol() {
   const p = window._currentDetailProto;
   if (!p) return;
-  if (isTabTyp(p.typ)) { toast('ℹ️ Edycja gaśnic i hydrantów po wysłaniu jeszcze nie jest dostępna — popraw wysyłając nowy protokół', 1); return; }
   // Zalogowany profil (kod w pamięci urządzenia): bez PIN-u, edycja podpisana nazwą profilu
   if (typeof authCanEdit === 'function' && authCanEdit()) { _pokazFormularzEdycji(p, authNazwa()); return; }
   if (window._auth && window._auth.ok) { toast('🔒 Brak uprawnień do edycji protokołów — poproś administratora', 1); return; }
@@ -2882,6 +3040,7 @@ async function _weryfikujEdycjaPin() {
 }
 
 function _pokazFormularzEdycji(p, kto) {
+  if (isTabTyp(p.typ)) { _pokazFormularzEdycjiTab(p, kto); return; }
   const overlay = document.createElement('div');
   overlay.id = 'edycjaFormModal';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9000;overflow-y:auto;padding:20px;box-sizing:border-box';
@@ -3000,6 +3159,7 @@ function _edDraftSave() {
   const d = { v:{}, chk:{}, opis:(document.getElementById('edycjaOpis')||{}).value||'', t:Date.now() };
   document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => { d.v[el.dataset.key] = el.value; });
   document.querySelectorAll('[data-chk-id]').forEach(c => { d.chk[c.dataset.chkId] = c.dataset.chkVal || ''; });
+  if (_tabEd && document.getElementById('tedRows')) d.tab = _tabEd.rows;
   try { localStorage.setItem(_edDraftKey(p), JSON.stringify(d)); } catch(e) {}
 }
 function _edDraftRestore(p) {
@@ -3013,6 +3173,7 @@ function _edDraftRestore(p) {
       if (btn) edycjaChkSet(c.dataset.chkId, want || cur, btn);   // klik na aktywny przycisk = wyczyszczenie
     }
   });
+  if (Array.isArray(d.tab) && _tabEd && document.getElementById('tedRows')) { _tabEd.rows = d.tab; tedRender(); }
   const o = document.getElementById('edycjaOpis'); if (o && d.opis) o.value = d.opis;
   document.querySelectorAll('#edycjaInputy textarea').forEach(t => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; });
   return true;
@@ -3021,7 +3182,7 @@ function _edPodlaczWygode(p) {
   // lista obiektów z _OBIEKTY: wybór dokładnej nazwy zamiast ręcznego wpisywania
   const rows = (typeof _biuroKatRows === 'function' ? _biuroKatRows() : []);
   const names = []; const seen = {};
-  rows.forEach(o => { const n = (o.obiekt||'').trim(); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; names.push(n); } });
+  rows.forEach(o => { if (isTabTyp(p.typ) && String(o.typ||'').toUpperCase() !== p.typ) return; const n = (o.obiekt||'').trim(); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; names.push(n); } });
   names.sort((a,b) => a.localeCompare(b,'pl'));
   const ta = document.querySelector('#edycjaInputy [data-key="obiekt"]');
   if (ta && names.length) {
