@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 163</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 164</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -926,6 +926,7 @@ Content-Type: application/json
           <button onclick="showScreen('panel')" style="background:none;border:none;color:var(--red2);font-size:22px;cursor:pointer;padding:0;line-height:1">←</button>
           <div style="font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:800;flex:1">🏢 Biuro</div>
           <button id="biuroEditBtn" onclick="biuroToggleEdit()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--muted);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:7px 11px;cursor:pointer">✏️ Edytuj</button>
+          <button id="biuroListaBtn" onclick="biuroListaOtworz()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:7px 11px;cursor:pointer">📋 Lista</button>
           <button id="biuroPlanerBtn" onclick="biuroPinCheck(function(){showScreen('planer')})" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;display:flex;align-items:center;gap:5px">📅 Harmonogram</button>
         </div>
         <input type="text" id="biuroSearch" placeholder="🔍 Szukaj obiektu..." oninput="biuroRender()"
@@ -4959,9 +4960,12 @@ function _biuroRenderInner() {
     const p = map[k];
     const st = status[k] || { protokol:false, fv:false };
     const dataOst = p.data ? new Date(p.data) : null;
-    const dataNast = p._brak ? null : p._dataNastepnaPDF
+    let dataNast = p._brak ? null : p._dataNastepnaPDF
       ? new Date(p._dataNastepnaPDF + '-01')
       : (dataOst ? new Date(dataOst.getTime() + (rodzajDni[p.rodzaj]||365)*24*3600*1000) : null);
+    // częstotliwość ustawiona w Biurze (3/6/12 mies.) ma pierwszeństwo — termin liczony od daty ostatniego protokołu
+    const _frq = Number(biuroGetFreq(k)) || 0;
+    if (_frq && dataOst && !p._brak) { dataNast = new Date(dataOst.getTime()); dataNast.setUTCMonth(dataNast.getUTCMonth() + _frq); }
     let colorClass = 'yellow', daysLabel = p._brak ? 'brak protokołu' : '—', daysLeft = null;
     if (dataNast) {
       daysLeft = Math.round((dataNast - today) / (24*3600*1000));
@@ -4973,6 +4977,7 @@ function _biuroRenderInner() {
     return { k, p, st, colorClass, daysLabel, daysLeft, dataNast, obiekt:(p.obiekt||'').trim(), isHidden, katalog:(katOf[k]||'') };
   });
 
+  window._biuroCardsAll = cards.slice();   // dla generatora listy przeglądów
   // W trybie normalnym — odfiltruj ukryte; w trybie edycji — pokaż wszystko (szare)
   if (!_biuroEditMode) {
     cards = cards.filter(c => !c.isHidden);
@@ -9026,6 +9031,81 @@ setTimeout(function(){ sync(true); },2500);
     window.ppPoprzOdswiez();
   }
   init();
+})();
+</script>
+
+<script>
+// ── Biuro: lista nadchodzących przeglądów (1/2/3 mies.) z pytaniem o pozycje poza okresem ──
+(function(){
+  var ST={m:1,zal:true,extra:{}};
+  function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function fd(d){ var x=new Date(d); return ('0'+x.getUTCDate()).slice(-2)+'.'+('0'+(x.getUTCMonth()+1)).slice(-2)+'.'+String(x.getUTCFullYear()).slice(-2); }
+  function typL(t){ try{ var x=getTypes().filter(function(y){ return y.key===t; })[0]; return x?String(x.label).split(' – ')[0]+(String(x.label).indexOf(' – ')>0?' – '+String(x.label).split(' – ')[1]:''):t; }catch(e){ return t; } }
+  function typShort(t){ try{ var x=getTypes().filter(function(y){ return y.key===t; })[0]; return x?String(x.label):t; }catch(e){ return t; } }
+  function grp(c){ return c.katalog||c.obiekt; }
+  function oblicz(){
+    var all=(window._biuroCardsAll||[]).filter(function(c){ return !c.isHidden && !c.p._brak && c.dataNast; });
+    var today=new Date(); today.setHours(0,0,0,0);
+    var end=new Date(today.getTime()); end.setMonth(end.getMonth()+ST.m);
+    var lista=[], reszta=[];
+    all.forEach(function(c){
+      var dn=c.daysLeft, w=(dn>=0 && c.dataNast<=end), z=(dn<0);
+      if(w || (z&&ST.zal)) lista.push({c:c,tag:z?'zal':''});
+      else if(ST.extra[c.k]) lista.push({c:c,tag:'extra'});
+      else reszta.push(c);
+    });
+    var gr={}; lista.forEach(function(x){ gr[grp(x.c)]=1; });
+    var pytania=reszta.filter(function(c){ return gr[grp(c)]; }).sort(function(a,b){ return grp(a).localeCompare(grp(b),'pl')||a.dataNast-b.dataNast; });
+    return {lista:lista,pytania:pytania,end:end,today:today};
+  }
+  function modal(html){ var o=document.getElementById('blModal'); if(o) o.remove(); var m=document.createElement('div'); m.id='blModal';
+    m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:99999;display:flex;align-items:flex-start;justify-content:center;padding:14px;overflow:auto';
+    m.innerHTML='<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;max-width:560px;width:100%;margin:auto">'+html+'</div>'; document.body.appendChild(m); return m; }
+  window.biuroListaOtworz=function(){
+    ST.extra={}; 
+    var b=function(n){ var a=ST.m===n; return '<button type="button" onclick="biuroListaM('+n+')" style="flex:1;padding:12px 0;border-radius:10px;font-weight:800;font-size:15px;cursor:pointer;border:1px solid '+(a?'var(--red)':'var(--border)')+';background:'+(a?'var(--red)':'var(--surface2)')+';color:'+(a?'#fff':'var(--muted)')+'">'+n+' mies.</button>'; };
+    modal('<div style="font-size:18px;font-weight:800;margin-bottom:4px">📋 Lista przeglądów i serwisów</div><div style="font-size:12px;color:var(--muted);margin-bottom:12px">Na jaki okres wygenerować listę?</div>'
+      +'<div style="display:flex;gap:8px;margin-bottom:12px">'+b(1)+b(2)+b(3)+'</div>'
+      +'<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:14px"><input type="checkbox" id="blZal" '+(ST.zal?'checked':'')+' onchange="biuroListaZal(this.checked)"> Dodaj zaległe (przekroczony termin)</label>'
+      +'<div style="display:flex;gap:8px"><button type="button" class="btn btn-red" style="margin:0;flex:1" onclick="biuroListaDalej()">Dalej</button><button type="button" class="btn" style="margin:0;flex:1" onclick="document.getElementById(\'blModal\').remove()">Anuluj</button></div>');
+  };
+  window.biuroListaM=function(n){ ST.m=n; window.biuroListaOtworz2(); };
+  window.biuroListaOtworz2=function(){ var ex=ST.extra; window.biuroListaOtworz(); ST.extra=ex; };
+  window.biuroListaZal=function(v){ ST.zal=!!v; };
+  window.biuroListaDalej=function(){
+    var r=oblicz();
+    if(!r.pytania.length){ wynik(); return; }
+    var byG={}; r.pytania.forEach(function(c){ (byG[grp(c)]=byG[grp(c)]||[]).push(c); });
+    var h='<div style="font-size:18px;font-weight:800;margin-bottom:4px">❓ Pozycje poza okresem listy</div><div style="font-size:12px;color:var(--muted);margin-bottom:10px">W tych obiektach inne przeglądy wypadają później. Zaznacz, które dodać do listy.</div><div style="max-height:55vh;overflow:auto">';
+    r.pytania.forEach(function(c,i){
+      h+='<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:13px;line-height:1.4"><input type="checkbox" class="blQ" data-k="'+esc(c.k)+'" style="margin-top:3px">'
+        +'<span>W obiekcie <b>'+esc(grp(c))+'</b> na okres poza generowaniem listy wypada <b>'+esc(typShort(c.p.typ))+'</b>'+(c.katalog&&c.obiekt!==c.katalog?' ('+esc(c.obiekt)+')':'')+' w dniu <b>'+fd(c.dataNast)+'</b>. Dodać pozycję do listy?</span></label>';
+    });
+    h+='</div><div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn" style="margin:0;flex:1" onclick="document.querySelectorAll(\'.blQ\').forEach(function(x){x.checked=true})">Zaznacz wszystkie</button><button type="button" class="btn btn-red" style="margin:0;flex:1" onclick="biuroListaGeneruj()">Generuj listę</button></div>';
+    modal(h);
+  };
+  window.biuroListaGeneruj=function(){ ST.extra={}; document.querySelectorAll('.blQ').forEach(function(x){ if(x.checked) ST.extra[x.getAttribute('data-k')]=1; }); wynik(); };
+  function wynik(){
+    var r=oblicz(), byG={};
+    r.lista.forEach(function(x){ (byG[grp(x.c)]=byG[grp(x.c)]||[]).push(x); });
+    var names=Object.keys(byG).sort(function(a,b){ var da=Math.min.apply(null,byG[a].map(function(x){return +x.c.dataNast;})), db=Math.min.apply(null,byG[b].map(function(x){return +x.c.dataNast;})); return da-db||a.localeCompare(b,'pl'); });
+    var txt='Lista przeglądów — '+ST.m+' mies. (do '+fd(r.end)+')\n', h='<div style="font-size:18px;font-weight:800">📋 Lista: najbliższe '+ST.m+' mies.</div><div style="font-size:12px;color:var(--muted);margin-bottom:10px">do '+fd(r.end)+' · '+r.lista.length+' pozycji · '+names.length+' obiektów</div><div style="max-height:58vh;overflow:auto">';
+    names.forEach(function(n){
+      byG[n].sort(function(a,b){ return a.c.dataNast-b.c.dataNast; });
+      txt+='\n'+n+'\n'; h+='<div style="margin:10px 0 4px;font-weight:800;font-size:14px">'+esc(n)+'</div>';
+      byG[n].forEach(function(x){
+        var c=x.c, lbl=typShort(c.p.typ)+(c.katalog&&c.obiekt!==c.katalog?' ('+c.obiekt+')':''), note=x.tag==='zal'?' — ZALEGŁE':(x.tag==='extra'?' — dodane poza okresem':'');
+        txt+='  '+fd(c.dataNast)+' — '+lbl+note+'\n';
+        h+='<div style="display:flex;gap:10px;font-size:13px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span style="font-weight:700;color:'+(x.tag==='zal'?'#e74c3c':'var(--text)')+';min-width:62px">'+fd(c.dataNast)+'</span><span style="flex:1">'+esc(lbl)+(note?'<br><span style="font-size:11px;color:var(--muted)">'+esc(note.replace(' — ',''))+'</span>':'')+'</span></div>';
+      });
+    });
+    if(!names.length) h+='<div style="padding:20px 0;color:var(--muted);text-align:center">Brak pozycji w tym okresie.</div>';
+    h+='</div><div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn btn-red" style="margin:0;flex:1" id="blKop">Kopiuj</button>'+(navigator.share?'<button type="button" class="btn" style="margin:0;flex:1" id="blShare">Udostępnij</button>':'')+'<button type="button" class="btn" style="margin:0;flex:1" onclick="document.getElementById(\'blModal\').remove()">Zamknij</button></div>';
+    modal(h);
+    var k=document.getElementById('blKop'); if(k) k.onclick=function(){ try{ navigator.clipboard.writeText(txt).then(function(){ toast('📋 Skopiowano listę'); },function(){ toast('⚠️ Nie udało się skopiować',1); }); }catch(e){ toast('⚠️ Nie udało się skopiować',1); } };
+    var sh=document.getElementById('blShare'); if(sh) sh.onclick=function(){ try{ navigator.share({title:'Lista przeglądów',text:txt}); }catch(e){} };
+    window._blTxt=txt;
+  }
 })();
 </script>
 </body>
