@@ -232,7 +232,7 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
   position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);
   background:var(--surface);border:1px solid var(--green);color:var(--text);
   padding:12px 20px;border-radius:10px;font-size:14px;font-weight:600;
-  opacity:0;transition:all .25s;z-index:999;white-space:nowrap;
+  opacity:0;transition:all .25s;z-index:999;white-space:normal;max-width:92vw;width:max-content;text-align:center;line-height:1.35;
   box-shadow:0 8px 32px rgba(0,0,0,.4);
 }
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 155</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 156</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -3688,7 +3688,7 @@ function toast(msg, err=0) {
   t.textContent = msg;
   t.className = 'show' + (err?' err':'');
   clearTimeout(_tt);
-  _tt = setTimeout(()=>t.className='', 3200);
+  _tt = setTimeout(()=>t.className='', err ? 8000 : 3200);
 }
 
 // ===================== MOTYW =====================
