@@ -1,4 +1,4 @@
-const CACHE = 'profipoz-v156';
+const CACHE = 'profipoz-v157';
 const FILES = ['./'];
 
 self.addEventListener('install', e => {
