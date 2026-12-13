@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 158</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 159</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -3093,7 +3093,7 @@ function _pokazFormularzEdycji(p, kto) {
       `style="flex:1;padding:6px 2px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${active?color:'var(--border)'};background:${active?color+'22':'var(--dark)'};color:${active?color:'var(--muted)'}"`;
     return `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05)">
       <div style="flex:1;font-size:12px;line-height:1.4;color:var(--text)">${item.l}</div>
-      <div style="display:flex;gap:4px;flex-shrink:0;width:130px" data-chk-id="${item.id}">
+      <div style="display:flex;gap:4px;flex-shrink:0;width:130px" data-chk-id="${item.id}" data-chk-val="${val}">
         <button type="button" onclick="edycjaChkSet('${item.id}','ok',this)" ${btnStyle('ok',val==='ok','#2ecc71')}>✓ OK</button>
         <button type="button" onclick="edycjaChkSet('${item.id}','fail',this)" ${btnStyle('fail',val==='fail','#e74c3c')}>✗ BŁ</button>
         <button type="button" onclick="edycjaChkSet('${item.id}','na',this)" ${btnStyle('na',val==='na','#888')}>N/D</button>
