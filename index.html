@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 164</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 165</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -1124,6 +1124,13 @@ const SK_DRAFTS = 'profipoz_drafts';
 let protokoly = JSON.parse(localStorage.getItem(SK) || '[]');
 let _biuroUnlocked = false; // raz na sesję dla profilu Biuro
 let _biuroPendingAction = null; // co wykonać po odblokowaniu
+// „Tue Dec 01 2026 00:00:00 GMT+0100 …” (data z arkusza zamieniona na tekst) -> „2026-12”
+function tabFixM(v) {
+  const x = String(v == null ? '' : v).trim();
+  if (!x || /^\d{4}-\d{2}/.test(x)) return x;
+  const d = new Date(x);
+  return isNaN(d) ? x : d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+}
 let serverProtokoly = []; // protokoły z serwera (wszystkich użytkowników)
 // Klucz sortowania "kiedy wystawiono": kolumna Wysłano z serwera lub timestamp ID lokalnego protokołu
 function wyslanoKey(p) {
@@ -1862,8 +1869,8 @@ function tabDetailHtml(p) {
   const adr = (p.adres || p.lokalizacjaCentral || '').trim();
   let h = '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.8">'
     + (adr && adr !== '-' ? '<span style="color:var(--muted)">Adres:</span> ' + tabEsc(adr) + '<br>' : '')
-    + (p.tabOd || p.tabDo ? '<span style="color:var(--muted)">Okres:</span> od <b>' + tabEsc(p.tabOd || '…') + '</b> do <b>' + tabEsc(p.tabDo || '…') + '</b><br>' : '')
-    + (p.tabNastepny ? '<span style="color:var(--muted)">Następny przegląd:</span> <b>' + tabEsc(p.tabNastepny) + '</b>' : '')
+    + (p.tabOd || p.tabDo ? '<span style="color:var(--muted)">Okres:</span> od <b>' + tabEsc(tabFixM(p.tabOd) || '…') + '</b> do <b>' + tabEsc(tabFixM(p.tabDo) || '…') + '</b><br>' : '')
+    + (p.tabNastepny ? '<span style="color:var(--muted)">Następny przegląd:</span> <b>' + tabEsc(tabFixM(p.tabNastepny)) + '</b>' : '')
     + '</div>';
   h += '<div style="font-weight:700;margin-bottom:8px;font-size:13px;color:var(--red2);text-transform:uppercase;letter-spacing:1px">' + (typ === 'HYDR' ? 'Hydranty (' + poz.length + ')' : 'Gaśnice (' + poz.length + ')') + '</div>';
   if (!poz.length) return h + '<div style="color:var(--muted);font-size:13px">Brak pozycji w tym protokole.</div>';
@@ -2111,7 +2118,7 @@ function _pdfTabela(p) {
   }
   y += 3;
   setF('bold', 11);
-  const okres = (p.tabOd || p.tabDo) ? ('Przegląd za okres: od ' + (p.tabOd || '…') + ' do ' + (p.tabDo || '…')) : ('Przegląd z dnia ' + (p.data || ''));
+  const okres = (p.tabOd || p.tabDo) ? ('Przegląd za okres: od ' + (tabFixM(p.tabOd) || '…') + ' do ' + (tabFixM(p.tabDo) || '…')) : ('Przegląd z dnia ' + (p.data || ''));
   txt(okres, W - M, y, { align: 'right' }); y += 8;
 
   setF('normal', 8.5);
@@ -2175,7 +2182,7 @@ function _pdfTabela(p) {
   if (y + 52 > BOTTOM + 8) { doc.addPage(); y = 14; }
   y += 6;
   setF('normal', 9);
-  txt('Następny przegląd: ' + (p.tabNastepny && p.tabNastepny !== '-' ? p.tabNastepny : '………………………………'), M, y);
+  txt('Następny przegląd: ' + (p.tabNastepny && p.tabNastepny !== '-' ? tabFixM(p.tabNastepny) : '………………………………'), M, y);
   y += 22;
   doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.2);
   doc.setLineDashPattern([0.6, 1.2], 0); doc.line(M + 60, y, M + 112, y); doc.line(M + 128, y, M + 190, y); doc.setLineDashPattern([], 0);
@@ -2690,6 +2697,7 @@ function wynikClass(w) {
   if (w.toLowerCase().includes('uwag')) return 'result-warn';
   return 'result-ok';
 }
+function tabEtykieta(typ) { return typ === 'GASN' ? '🧯 Sprawdzenie gaśnic' : '🚰 Sprawdzenie hydrantów'; }
 function wynikIco(w) {
   w = w||'';
   if (w.startsWith('Nie')||w==='Niesprawny') return '❌';
@@ -2701,9 +2709,10 @@ function renderHistory() {
   const empty = document.getElementById('emptyList');
   const all = allProtokoly.length ? allProtokoly : protokoly;
   document.getElementById('stTotal').textContent = all.length;
-  document.getElementById('stOk').textContent = all.filter(p=>p.wynik==='Sprawny').length;
-  document.getElementById('stWarn').textContent = all.filter(p=>(p.wynik||'').includes('uwag')).length;
-  document.getElementById('stFail').textContent = all.filter(p=>p.wynik==='Niesprawny').length;
+  const _bezTab = all.filter(p => !isTabTyp(p.typ));   // gaśnice/hydranty nie mają wyniku w aplikacji
+  document.getElementById('stOk').textContent = _bezTab.filter(p=>p.wynik==='Sprawny').length;
+  document.getElementById('stWarn').textContent = _bezTab.filter(p=>(p.wynik||'').includes('uwag')).length;
+  document.getElementById('stFail').textContent = _bezTab.filter(p=>p.wynik==='Niesprawny').length;
 
   if (!all.length) { list.innerHTML=''; empty.style.display=''; return; }
   empty.style.display = 'none';
@@ -2720,9 +2729,9 @@ function renderHistory() {
         <span>${p.serwisant}</span>
         <span>${p.rodzaj}</span>
       </div>
-      <div class="proto-result ${wynikClass(p.wynik)}">
+      ${isTabTyp(p.typ) ? `<div class="proto-result" style="color:var(--muted)">${tabEtykieta(p.typ)}</div>` : `<div class="proto-result ${wynikClass(p.wynik)}">
         ${wynikIco(p.wynik)} ${p.wynik||'Brak'}
-      </div>
+      </div>`}
     </div>
   `).join('');
 }
@@ -2813,9 +2822,9 @@ function showDetailProto(p) {
     ${p.adnotacjeBiuro ? `<div style="margin-top:14px;background:rgba(0,200,255,.06);border:1px solid rgba(0,200,255,.2);border-radius:8px;padding:10px 12px"><div style="font-size:11px;color:var(--accent);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">🏢 Adnotacje do biura</div><div style="font-size:13px;line-height:1.6">${p.adnotacjeBiuro}</div></div>` : ''}
     ${p.uwagiInwestora ? `<div style="margin-top:14px;background:rgba(46,204,113,.06);border:1px solid rgba(46,204,113,.2);border-radius:8px;padding:10px 12px"><div style="font-size:11px;color:#2ecc71;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">📢 Uwagi dla inwestora</div><div style="font-size:13px;line-height:1.6">${p.uwagiInwestora}</div></div>` : ''}
     <div style="margin-top:10px;background:rgba(255,107,53,.06);border:1px solid rgba(255,107,53,.2);border-radius:8px;padding:10px 12px"><div style="font-size:11px;color:var(--accent2,#ff6b35);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">🔧 Info do kolejnego serwisu</div><div style="font-size:13px">${p.infoKolejnySerwis||'-'}</div></div>
-    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)" class="${wynikClass(p.wynik)}">
+    ${isTabTyp(p.typ) ? `<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);font-weight:700;color:var(--muted)">${tabEtykieta(p.typ)}</div>` : `<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)" class="${wynikClass(p.wynik)}">
       ${wynikIco(p.wynik)} ${p.wynik||'Brak'}
-    </div>
+    </div>`}
     ${(p.serwisOsoby||p.serwisCzas||p.serwisDojazd) ? `
     <div style="margin-top:12px;background:rgba(100,180,255,.06);border:1px solid rgba(100,180,255,.2);border-radius:8px;padding:10px 12px">
       <div style="font-size:11px;color:#64b4ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">🕐 Czas i zasoby serwisu</div>
@@ -3386,6 +3395,7 @@ async function syncFromServer() {
         document.head.removeChild(script);
         if (json.status === 'ok' && Array.isArray(json.protokoly)) {
           serverProtokoly = json.protokoly.map(function(pr) {
+            if (isTabTyp(pr.typ)) pr = Object.assign({}, pr, { tabOd: tabFixM(pr.tabOd), tabDo: tabFixM(pr.tabDo), tabNastepny: tabFixM(pr.tabNastepny) });
             if (pr.typ === 'DSG' && typeof pr.dsgDetektory === 'string' && pr.dsgDetektory) {
               try { pr = Object.assign({}, pr, { dsgDetektory: JSON.parse(pr.dsgDetektory) }); } catch(e) {}
             }
@@ -3522,7 +3532,7 @@ function buildWS(p) {
     rows.push(['']);
     rows.push(['Obiekt:', p.obiekt]);
     rows.push(['Adres:', p.adres || p.lokalizacjaCentral || '-']);
-    rows.push(['Przegląd za okres:', 'od ' + (p.tabOd || '-') + ' do ' + (p.tabDo || '-')]);
+    rows.push(['Przegląd za okres:', 'od ' + (tabFixM(p.tabOd) || '-') + ' do ' + (tabFixM(p.tabDo) || '-')]);
     rows.push(['Data przeglądu:', p.data, 'Serwisant:', p.serwisant]);
     rows.push(['']);
     if (typ === 'HYDR') {
@@ -3534,8 +3544,7 @@ function buildWS(p) {
     }
     rows.push(['']);
     rows.push(['Uwagi przeglądu:', p.tabUwagi || '-']);
-    rows.push(['Następny przegląd:', p.tabNastepny || '-']);
-    rows.push(['Wynik:', p.wynik || '-']);
+    rows.push(['Następny przegląd:', tabFixM(p.tabNastepny) || '-']);
     return rows;
   }
 
@@ -4252,7 +4261,8 @@ function panelShowLista(lista) {
     h += '<div class="obj-name">'+_biuroEsc(nazwa)+'</div>';
     h += '<div class="obj-meta"><span>📁 '+g.count+' '+(g.count===1?'protokół':(g.count>=2&&g.count<=4?'protokoły':'protokołów'))+'</span><span>🔧 '+typy+'</span></div>';
     h += '<div class="obj-last"><div style="font-size:12px;color:var(--muted)">Ostatni: <b style="color:var(--text)">'+(g.ostatnia||'—')+'</b></div>';
-    h += '<div style="font-size:12px;font-weight:700;color:'+kolor+'">'+ico+' '+(brak?'brak protokołów':(g.wynik||'-'))+'</div></div></div>';
+    const tylkoTab = g.typy.length && g.typy.every(isTabTyp);
+    h += (tylkoTab && !brak ? '<div style="font-size:12px;font-weight:700;color:var(--muted)">'+(g.typy.indexOf('GASN')>=0&&g.typy.indexOf('HYDR')<0?tabEtykieta('GASN'):g.typy.indexOf('HYDR')>=0&&g.typy.indexOf('GASN')<0?tabEtykieta('HYDR'):'🧯 Sprawdzenie sprzętu ppoż.')+'</div>' : '<div style="font-size:12px;font-weight:700;color:'+kolor+'">'+ico+' '+(brak?'brak protokołów':(g.wynik||'-'))+'</div>')+'</div></div>';
     return h;
   };
   const klucze = Object.keys(grupy).sort((a,b) => a.localeCompare(b,'pl'));
@@ -4360,7 +4370,7 @@ function renderObiektProtos(nazwa, protos) {
     if (p.zalecenieNieprawidl && p.zalecenieNieprawidl!=='-') html += '<div style="font-size:12px;color:#e74c3c;margin-bottom:6px">&#9888; '+p.zalecenieNieprawidl.substring(0,60)+(p.zalecenieNieprawidl.length>60?'…':'')+'</div>';
     if (p.infoKolejnySerwis && p.infoKolejnySerwis!=='-') html += '<div style="font-size:12px;color:var(--red2);margin-bottom:6px">🔧 '+p.infoKolejnySerwis.substring(0,60)+(p.infoKolejnySerwis.length>60?'…':'')+'</div>';
     html += '<div style="display:flex;align-items:center;justify-content:space-between">';
-    html += '<div style="font-size:13px;font-weight:700;color:'+kolor+'">'+ico+' '+(p.wynik||'-')+'</div>';
+    html += isTabTyp(p.typ) ? '<div style="font-size:13px;font-weight:700;color:var(--muted)">'+tabEtykieta(p.typ)+'</div>' : '<div style="font-size:13px;font-weight:700;color:'+kolor+'">'+ico+' '+(p.wynik||'-')+'</div>';
     html += '<span style="font-size:11px;color:var(--red2)">Szczegóły →</span></div></div>';
   });
   el.innerHTML = html;
