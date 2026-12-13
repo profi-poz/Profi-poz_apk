@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 159</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 160</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -1853,7 +1853,7 @@ async function tabAutofill(force) {
   const n = tabWczytaj(prev);
   toast('📋 Wczytano ' + n + ' pozycji z protokołu z ' + (prev.data || '?'));
 }
-function tabObiektZmieniony() { if (isTabTyp(tabTyp())) tabAutofill(false); }
+function tabObiektZmieniony() { if (isTabTyp(tabTyp())) tabAutofill(false); try { ppPoprzOdswiez(); } catch(e) {} }
 
 // ── podgląd w Historii / Panelu ──
 function tabDetailHtml(p) {
@@ -2456,6 +2456,7 @@ function loadDraft(draftId) {
   set('adnotacjeBiuro', d.adnotacjeBiuro);
   set('uwagiInwestora', d.uwagiInwestora);
   set('infoKolejnySerwis', d.infoKolejnySerwis);
+  try { ppPoprzOdswiez(); } catch(e) {}
   set('wynikPrzegladu', d.wynik);
   set('serwisOsoby', d.serwisOsoby);
   set('serwisCzas', d.serwisCzas);
@@ -2658,6 +2659,7 @@ function resetForm() {
   document.getElementById('adnotacjeBiuro').value = '';
   document.getElementById('uwagiInwestora').value = '';
   document.getElementById('infoKolejnySerwis').value = '';
+  try { ppPoprzOdswiez(); } catch(e) {}
   resetPhotos();
   document.getElementById('wynikPrzegladu').value = '';
   // Data → dzisiaj
@@ -8925,5 +8927,78 @@ setTimeout(function(){ sync(true); },2500);
 })();
 </script>
 
+
+<script>
+// ── Poprzedni wpis dla obiektu: ikonka „i” przy polach + ramka „Informacja z poprzedniego serwisu” ──
+(function(){
+  var POLA = { usterki:'Stwierdzone usterki', zalecenia:'Zalecenia do uszkodzeń', nieprawidlowosci:'Nieprawidłowości', zalecenieNieprawidl:'Zalecenia do nieprawidłowości', uwagiInwestora:'Uwagi dla inwestora', adnotacjeBiuro:'Adnotacje do biura' };
+  function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function norm(t){ return String(t||'').toLowerCase().replace(/\s+/g,' ').trim(); }
+  function puste(v){ v=String(v==null?'':v).trim(); return !v || v==='-' || v==='—'; }
+  function lista(){
+    var out=[], seen={};
+    try{ (protokoly||[]).concat(typeof serverProtokoly!=='undefined'&&serverProtokoly?serverProtokoly:[]).forEach(function(p){
+      if(!p) return; var k=(p.uid||'')||('i'+p.id); if(seen[k]) return; seen[k]=1; out.push(p); }); }catch(e){}
+    return out;
+  }
+  function znajdz(pole){
+    var o=document.getElementById('obiekt'); var nm=norm(o&&o.value); if(!nm) return null;
+    var typEl=document.getElementById('typInstalacji'), typ=typEl?typEl.value:'';
+    var c=lista().filter(function(p){ return norm(p.obiekt)===nm && !puste(p[pole]); });
+    c.sort(function(a,b){
+      var ta=(a.typ===typ)?1:0, tb=(b.typ===typ)?1:0; if(ta!==tb) return tb-ta;
+      var da=String(a.data||''), db=String(b.data||''); if(da!==db) return da<db?1:-1;
+      return String(b.wyslano||'')<String(a.wyslano||'')?-1:1;
+    });
+    return c[0]||null;
+  }
+  function dt(p){ return String(p.data||'').slice(0,10)||'?'; }
+  window.ppPoprzOdswiez = function(){
+    Object.keys(POLA).forEach(function(k){
+      var b=document.getElementById('ppI_'+k); if(!b) return; var f=znajdz(k); b.className='pp-i'+(f?' has':'');
+      b.title=f?('Poprzedni wpis z '+dt(f)):'Brak wcześniejszego wpisu dla tego obiektu';
+    });
+    var box=document.getElementById('ppInfoPoprz'); if(!box) return; var f2=znajdz('infoKolejnySerwis');
+    if(!f2){ box.style.display='none'; box.innerHTML=''; return; }
+    box.style.display='block';
+    box.innerHTML='<div class="pp-bh">ℹ️ Informacja z poprzedniego serwisu <span>'+esc(dt(f2))+(f2.serwisant?' · '+esc(f2.serwisant):'')+'</span></div><div class="pp-bt">'+esc(f2.infoKolejnySerwis)+'</div>';
+  };
+  window.ppPoprz = function(pole){
+    var f=znajdz(pole), old=document.getElementById('ppPoprzModal'); if(old) old.remove();
+    var m=document.createElement('div'); m.id='ppPoprzModal';
+    m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+    m.onclick=function(e){ if(e.target===m) m.remove(); };
+    var ob=(document.getElementById('obiekt')||{}).value||'';
+    m.innerHTML='<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;max-width:520px;width:100%;max-height:80vh;overflow:auto">'
+      +'<div style="font-size:15px;font-weight:800;margin-bottom:2px">ℹ️ '+esc(POLA[pole])+' — poprzednio</div>'
+      +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">'+esc(ob.split('\n')[0])+(f?' · protokół z '+esc(dt(f))+(f.serwisant?' · '+esc(f.serwisant):'')+(f.typ?' · '+esc(f.typ):''):'')+'</div>'
+      +(f?'<div style="white-space:pre-wrap;font-size:14px;line-height:1.5;background:var(--surface2,rgba(255,255,255,.04));border-radius:8px;padding:10px 12px">'+esc(f[pole])+'</div>'
+         :'<div style="font-size:14px;color:var(--muted)">Brak wcześniejszego wpisu w tym polu dla tego obiektu.</div>')
+      +'<div style="display:flex;gap:8px;margin-top:12px">'+(f?'<button type="button" id="ppWstaw" class="btn btn-red" style="margin:0;flex:1">Wstaw do pola</button>':'')
+      +'<button type="button" class="btn" style="margin:0;flex:1" onclick="document.getElementById(\'ppPoprzModal\').remove()">Zamknij</button></div></div>';
+    document.body.appendChild(m);
+    var w=document.getElementById('ppWstaw');
+    if(w) w.onclick=function(){ var t=document.getElementById(pole); if(t){ t.value = puste(t.value) ? f[pole] : (t.value.replace(/\s+$/,'')+'\n'+f[pole]); t.dispatchEvent(new Event('input',{bubbles:true})); } m.remove(); };
+  };
+  function init(){
+    var st=document.createElement('style');
+    st.textContent='.pp-i{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:8px;border-radius:50%;border:1px solid var(--border);color:var(--muted);font:italic 700 12px/1 Georgia,serif;cursor:pointer;vertical-align:middle;opacity:.55}.pp-i.has{border-color:#64b4ff;color:#64b4ff;opacity:1;background:rgba(100,180,255,.12)}#ppInfoPoprz{display:none;margin-top:8px;border:1px dashed #64b4ff;background:rgba(100,180,255,.07);border-radius:8px;padding:8px 10px}.pp-bh{font-size:11px;font-weight:700;color:#64b4ff;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}.pp-bh span{font-weight:400;text-transform:none;color:var(--muted)}.pp-bt{font-size:13px;white-space:pre-wrap;line-height:1.45}';
+    document.head.appendChild(st);
+    Object.keys(POLA).forEach(function(k){
+      var ta=document.getElementById(k); if(!ta||document.getElementById('ppI_'+k)) return;
+      var lab=ta.parentNode.querySelector('label'); if(!lab) return;
+      var b=document.createElement('span'); b.id='ppI_'+k; b.className='pp-i'; b.textContent='i'; b.setAttribute('role','button');
+      b.onclick=function(e){ e.preventDefault(); e.stopPropagation(); window.ppPoprz(k); }; lab.appendChild(b);
+    });
+    var inf=document.getElementById('infoKolejnySerwis');
+    if(inf && !document.getElementById('ppInfoPoprz')){ var d=document.createElement('div'); d.id='ppInfoPoprz'; inf.parentNode.insertBefore(d,inf.nextSibling); }
+    var ob=document.getElementById('obiekt'), tmr=null;
+    if(ob) ob.addEventListener('input',function(){ clearTimeout(tmr); tmr=setTimeout(window.ppPoprzOdswiez,400); });
+    var ty=document.getElementById('typInstalacji'); if(ty) ty.addEventListener('change',window.ppPoprzOdswiez);
+    window.ppPoprzOdswiez();
+  }
+  init();
+})();
+</script>
 </body>
 </html>
