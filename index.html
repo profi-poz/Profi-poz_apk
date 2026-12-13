@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 157</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 158</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -2025,7 +2025,7 @@ async function _zapiszEdycjeTab() {
   const pw = r && r.powod;
   const msg = !r ? 'Brak połączenia z serwerem — zmiany NIE zapisane w arkuszu. Dane zostają w formularzu, spróbuj ponownie.'
     : pw === 'nie_znaleziono' ? 'Nie znaleziono tego protokołu w arkuszu (mógł zostać usunięty lub przeniesiony).'
-    : pw === 'niejednoznaczny' ? 'Kilka wierszy pasuje do tego protokołu — nie wiadomo, który poprawić. Zmiana wstrzymana.'
+    : pw === 'niejednoznaczny' ? 'Kilka wierszy pasuje do tego protokołu — nie wiadomo, który poprawić. Zmiana wstrzymana. [szukane uid:' + (r.szukane||'?') + ' · ' + (r.kand||[]).join(' | ') + ']'
     : pw === 'puste_pozycje' ? 'Protokół musi mieć co najmniej jedną pozycję.'
     : pw === 'za_duzo_pozycji' ? 'Za dużo pozycji w jednym protokole (limit arkusza) — podziel obiekt na dwa.'
     : (pw === 'brak_autoryzacji' || pw === 'brak_uprawnien') ? 'Brak autoryzacji urządzenia — zmiany nie zapisane.'
@@ -3287,7 +3287,7 @@ async function _zapiszEdycje(protoId, kto) {
   const pw = r && r.powod;
   const msg = !r ? 'Brak połączenia z serwerem — zmiany NIE zapisane w arkuszu. Dane zostają w formularzu, spróbuj ponownie.'
     : pw === 'nie_znaleziono' ? 'Nie znaleziono tego protokołu w arkuszu (mógł zostać usunięty lub przeniesiony).'
-    : pw === 'niejednoznaczny' ? 'Kilka wierszy pasuje do tego protokołu — nie wiadomo, który poprawić. Zmiana wstrzymana.'
+    : pw === 'niejednoznaczny' ? 'Kilka wierszy pasuje do tego protokołu — nie wiadomo, który poprawić. Zmiana wstrzymana. [szukane uid:' + (r.szukane||'?') + ' · ' + (r.kand||[]).join(' | ') + ']'
     : (pw === 'brak_autoryzacji' || pw === 'brak_uprawnien') ? 'Brak autoryzacji urządzenia — zmiany nie zapisane.'
     : 'Serwer odrzucił zmianę (' + (pw || 'błąd') + ').';
   toast('❌ ' + msg, 1);
