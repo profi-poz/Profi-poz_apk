@@ -789,7 +789,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 160</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 163</div>
       </div>
       <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
     </div>
@@ -1916,6 +1916,7 @@ function tedZamknij() { _tabEd = null; const m = document.getElementById('edycja
 function _pokazFormularzEdycjiTab(p, kto) {
   const typ = p.typ;
   _tabEd = { typ: typ, rows: tabParsePoz(p).map(function (r) { return Object.assign(tabNowyWiersz(typ), r); }) };
+  _tabEd.rows0 = JSON.stringify(_tabEd.rows);
   const overlay = document.createElement('div');
   overlay.id = 'edycjaFormModal';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9000;overflow-y:auto;padding:20px;box-sizing:border-box';
@@ -3126,6 +3127,7 @@ function _pokazFormularzEdycji(p, kto) {
       </div>
       <!-- PANEL 2: Checklist -->
       <div id="edPanel2" style="display:none">
+        <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted);margin:0 0 8px;padding:8px 10px;border:1px dashed #64b4ff;border-radius:8px;cursor:pointer"><input type="checkbox" id="edForceChk" style="margin-top:2px"> <span><b style="color:#64b4ff">Wyślij całą listę ponownie do arkusza</b> — użyj, gdy lista na tym urządzeniu jest poprawna, a w arkuszu (lub na innym urządzeniu) jej brakuje.</span></label>
         <div style="max-height:55vh;overflow-y:auto;padding-right:4px">
           ${checklistHtml}
         </div>
@@ -3158,27 +3160,36 @@ let _edBusy = false;
 function _edDraftKey(p) { return 'pp_ed_draft_' + String(p.id); }
 function _edDraftSave() {
   const p = window._currentDetailProto; if (!p) return;
-  const d = { v:{}, chk:{}, opis:(document.getElementById('edycjaOpis')||{}).value||'', t:Date.now() };
-  document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => { d.v[el.dataset.key] = el.value; });
-  document.querySelectorAll('[data-chk-id]').forEach(c => { d.chk[c.dataset.chkId] = c.dataset.chkVal || ''; });
-  if (_tabEd && document.getElementById('tedRows')) d.tab = _tabEd.rows;
+  // szkic = TYLKO to, co użytkownik faktycznie zmienił względem protokołu (reszta zawsze świeża z protokołu)
+  const d = { v2:1, v:{}, chk:{}, opis:(document.getElementById('edycjaOpis')||{}).value||'', t:Date.now() };
+  document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => {
+    const key = el.dataset.key; let st = p[key] !== undefined ? p[key] : ''; if (st === '-' || st === '—') st = '';
+    if (String(el.value).trim() !== String(st).trim()) d.v[key] = el.value;
+  });
+  document.querySelectorAll('[data-chk-id]').forEach(c => {
+    const id = c.dataset.chkId, val = c.dataset.chkVal || '', st = (p.checklist || {})[id] || '';
+    if (val !== st) d.chk[id] = val;
+  });
+  if (_tabEd && document.getElementById('tedRows') && JSON.stringify(_tabEd.rows) !== _tabEd.rows0) d.tab = _tabEd.rows;
   try { localStorage.setItem(_edDraftKey(p), JSON.stringify(d)); } catch(e) {}
 }
 function _edDraftRestore(p) {
   let d = null; try { d = JSON.parse(localStorage.getItem(_edDraftKey(p)) || 'null'); } catch(e) {}
   if (!d || !d.v) return false;
-  document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => { if (d.v[el.dataset.key] !== undefined) el.value = d.v[el.dataset.key]; });
+  if (!d.v2) { try { localStorage.removeItem(_edDraftKey(p)); } catch(e) {} return false; }   // stare szkice (pełne kopie pól i listy) mogły nadpisać dane — odrzucamy
+  let jest = false;
+  document.querySelectorAll('#edycjaInputy [data-key]').forEach(el => { if (d.v[el.dataset.key] !== undefined) { el.value = d.v[el.dataset.key]; jest = true; } });
   document.querySelectorAll('[data-chk-id]').forEach(c => {
     const want = d.chk && d.chk[c.dataset.chkId]; const cur = c.dataset.chkVal || '';
     if (want !== undefined && want !== cur) {
       const btn = want ? c.querySelector('button[onclick*="\'' + want + '\'"]') : c.querySelector('button[onclick*="\'' + cur + '\'"]');
-      if (btn) edycjaChkSet(c.dataset.chkId, want || cur, btn);   // klik na aktywny przycisk = wyczyszczenie
+      if (btn) { edycjaChkSet(c.dataset.chkId, want || cur, btn); jest = true; }   // klik na aktywny przycisk = wyczyszczenie
     }
   });
-  if (Array.isArray(d.tab) && _tabEd && document.getElementById('tedRows')) { _tabEd.rows = d.tab; tedRender(); }
-  const o = document.getElementById('edycjaOpis'); if (o && d.opis) o.value = d.opis;
+  if (Array.isArray(d.tab) && _tabEd && document.getElementById('tedRows')) { _tabEd.rows = d.tab; tedRender(); jest = true; }
+  const o = document.getElementById('edycjaOpis'); if (o && d.opis) { o.value = d.opis; }
   document.querySelectorAll('#edycjaInputy textarea').forEach(t => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; });
-  return true;
+  return jest;
 }
 function _edPodlaczWygode(p) {
   // lista obiektów z _OBIEKTY: wybór dokładnej nazwy zamiast ręcznego wpisywania
@@ -3225,7 +3236,11 @@ async function _zapiszEdycje(protoId, kto) {
       const L = {ok:'OK', fail:'BŁĄD', na:'N/D', '':'brak'}; chkOpis.push(id + ': ' + (L[stara]||stara) + '→' + (L[val]||val));
     }
   });
+  const wymus = !!(document.getElementById('edForceChk') || {}).checked;
+  if (wymus) { document.querySelectorAll('[data-chk-id]').forEach(c => { const v = c.dataset.chkVal || ''; if (v && chkZm[c.dataset.chkId] === undefined) { chkZm[c.dataset.chkId] = v; nowaChk[c.dataset.chkId] = v; } }); chkOpis.push('lista wysłana ponownie (' + Object.keys(chkZm).filter(k => chkZm[k]).length + ' punktów)'); }
   const maChk = Object.keys(chkZm).length > 0;
+  const czyszczone = Object.keys(chkZm).filter(function(id){ return !chkZm[id]; }).length;
+  if (czyszczone >= 3 && !confirm('Ta zmiana wyczyści ' + czyszczone + ' punktów listy kontrolnej. Na pewno zapisać? (Anuluj = nie zapisuj)')) return;
   if (!Object.keys(zmiany).length && !maChk) {
     toast('ℹ️ Brak zmian do zapisania');
     try { localStorage.removeItem(_edDraftKey(p)); } catch(e) {}
@@ -3416,11 +3431,24 @@ async function syncFromServer() {
       });
       return clean;
     });
+  const _kk = function(x) { return (x.obiekt||'').trim().toLowerCase() + '|' + (x.data||'') + '|' + (x.typ||''); };
+  const serverByKey = {}, kluczLicz = {};
+  serverProtokoly.forEach(function(sp){ if (!sp) return; const k = _kk(sp); kluczLicz[k] = (kluczLicz[k]||0) + 1; serverByKey[k] = sp; });
   const lokalneOdswiezone = protokoly.map(function(lp) {
-    const sp = lp && lp.uid && !lp._niepotw ? serverByUid[String(lp.uid)] : null;
+    let sp = lp && lp.uid && !lp._niepotw ? serverByUid[String(lp.uid)] : null;
+    if (!sp && lp && !lp.uid && !lp._niepotw) { const k = _kk(lp); if (kluczLicz[k] === 1) sp = serverByKey[k]; }   // stary protokół bez uid — tylko gdy dopasowanie jest jednoznaczne
     if (!sp) return lp;
     const o = Object.assign({}, lp);
     ED_POLA.forEach(function(k) { const v = sp[k]; if (v !== undefined && v !== null && v !== '-' && v !== '—' && String(v) !== '') o[k] = v; });
+    // edycje z innych urządzeń: lista kontrolna i historia zmian z arkusza (pustej listy z serwera nie przyjmujemy — nie kasujemy lokalnej)
+    if (sp.checklist && typeof sp.checklist === 'object' && Object.keys(sp.checklist).length) o.checklist = sp.checklist;
+    if (Array.isArray(sp._historia) && sp._historia.length) {   // suma: wpisy z arkusza + lokalne, których arkusz jeszcze nie ma; najnowsze na górze
+      const hk = function(h) { return String(h && h.kiedy) + '|' + String(h && h.kto) + '|' + String(h && h.opis).replace(/\s+/g, ' ').slice(0, 60); };
+      const hts = function(h) { const m = String(h && h.kiedy).match(/(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/); return m ? Date.UTC(+m[3], +m[2]-1, +m[1], +m[4], +m[5]) : 0; };
+      const sk = {}; sp._historia.forEach(function(h) { sk[hk(h)] = 1; });
+      o._historia = (o._historia || []).filter(function(h) { return !sk[hk(h)]; }).concat(sp._historia)
+        .map(function(h, i) { return { h: h, i: i }; }).sort(function(a, b) { return (hts(b.h) - hts(a.h)) || (a.i - b.i); }).map(function(x) { return x.h; });
+    }
     return o;
   });
   allProtokoly = [...lokalneOdswiezone, ...onlyServer]
