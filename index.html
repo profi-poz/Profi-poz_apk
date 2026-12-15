@@ -2,7 +2,8 @@
 <html lang="pl">
 <head>
 <meta charset="UTF-8">
-<style>.pp-lock body>*:not(#authGate){visibility:hidden!important}</style>
+<style>.pp-lock body>*:not(#authGate){visibility:hidden!important}  .sigpad{display:block;width:100%;height:150px;background:#fff linear-gradient(transparent 76%,#b8b8b8 76%,#b8b8b8 77%,transparent 77%);border:1px dashed #888;border-radius:10px;touch-action:none;cursor:crosshair}
+</style>
 <script>
 // Token urządzenia doklejany do każdego wywołania serwera GAS (serwer w trybie "wymagany" odrzuca wywołania bez niego).
 (function(){
@@ -616,6 +617,22 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
         </div>
       </div>
 
+      <!-- ✍️ Podpisy odręczne (opcjonalne) -->
+      <div class="card" id="cardPodpisy">
+        <div class="card-hd">✍️ Podpisy (opcjonalnie)</div>
+        <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px">Podpisz palcem w ramce. Bez podpisu protokół zapisze się jak dotąd. Podpisy trafiają do PDF.</div>
+        <div class="field">
+          <label>Serwisant</label>
+          <canvas id="sigSerw" class="sigpad"></canvas>
+          <button type="button" class="btn btn-ghost" style="margin:6px 0 0;padding:8px" onclick="sigClear('sigSerw')">🧽 Wyczyść podpis</button>
+        </div>
+        <div class="field">
+          <label>Przedstawiciel obiektu / zleceniodawca</label>
+          <canvas id="sigKlient" class="sigpad"></canvas>
+          <button type="button" class="btn btn-ghost" style="margin:6px 0 0;padding:8px" onclick="sigClear('sigKlient')">🧽 Wyczyść podpis</button>
+        </div>
+      </div>
+
       <!-- 📷 Zdjęcia - ukryte, do wdrożenia w przyszłości -->
       <div id="photoPreview" style="display:none"></div>
       <input type="file" id="photoInput" accept="image/*" multiple style="display:none" onchange="handlePhotos(this)">
@@ -790,7 +807,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 172</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 173</div>
       </div>
       <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
       <div id="lokPanel" style="display:none;margin-bottom:10px">
@@ -2224,6 +2241,7 @@ function _pdfTabela(p) {
   doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.2);
   doc.setLineDashPattern([0.6, 1.2], 0); doc.line(M + 60, y, M + 112, y); doc.line(M + 128, y, M + 190, y); doc.setLineDashPattern([], 0);
   setF('normal', 7.5); doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+  sigPdf(doc, p.podpisSerwisanta, M + 86, y - 1, 50, 18); sigPdf(doc, p.podpisKlienta, M + 159, y - 1, 50, 18);
   txt('Wykonawca', M + 86, y + 3.5, { align: 'center' }); txt('(pieczątka i czytelny podpis)', M + 86, y + 7, { align: 'center' });
   txt('Zleceniodawca', M + 159, y + 3.5, { align: 'center' }); txt('(pieczątka i czytelny podpis)', M + 159, y + 7, { align: 'center' });
   y += 18;
@@ -2393,6 +2411,8 @@ function getForm() {
     uwagiInwestora: document.getElementById('uwagiInwestora').value,
     infoKolejnySerwis: document.getElementById('infoKolejnySerwis').value,
     photos: photos.map(p => p.data),
+    podpisSerwisanta: (typeof sigGet === 'function') ? sigGet('sigSerw') : '',
+    podpisKlienta: (typeof sigGet === 'function') ? sigGet('sigKlient') : '',
     wynik: _tab ? tabWynik(_tt, _poz) : (document.getElementById('rodzajPrzegladu').value === 'awaryjny' ? '' : document.getElementById('wynikPrzegladu').value),
     serwisOsoby: (document.getElementById('serwisOsoby')||{}).value||'',
     serwisCzas: (document.getElementById('serwisCzas')||{}).value||'',
@@ -2512,6 +2532,7 @@ function loadDraft(draftId) {
   if (isTabTyp(d.typ)) tabRender();
   if (d.checklist) Object.entries(d.checklist).forEach(([id, val]) => { if(val) setSt(id, val); });
   if (d.photos && d.photos.length) { photos = d.photos.map(src => ({data:src})); renderPhotos(); }
+  try { sigSet('sigSerw', d.podpisSerwisanta || ''); sigSet('sigKlient', d.podpisKlienta || ''); } catch(e) {}
   // Usuń załadowany szkic z listy
   const newDrafts = drafts.filter(x => x._draftId !== draftId);
   localStorage.setItem(SK_DRAFTS, JSON.stringify(newDrafts));
@@ -2590,7 +2611,7 @@ async function ponowWysylke(id) {
   if (typeof authPreSend === 'function') { const ok = await authPreSend(); if (!ok) { toast('🔒 Brak autoryzacji — nie wysłano.', 1); return; } }
   toast('📤 Wysyłam ponownie...');
   try {
-    const dSend = Object.assign({}, d, { photos: [] }); delete dSend._niepotw;
+    const dSend = Object.assign({}, d, { photos: [] }); delete dSend._niepotw; delete dSend.podpisSerwisanta; delete dSend.podpisKlienta;
     if (dSend.dsgDetektory && Array.isArray(dSend.dsgDetektory)) dSend.dsgDetektory = JSON.stringify(dSend.dsgDetektory);
     if (dSend.tabPoz && Array.isArray(dSend.tabPoz)) dSend.tabPoz = JSON.stringify(dSend.tabPoz);
     await fetch(url, { method:'POST', mode:'no-cors', headers:{ 'Content-Type':'text/plain' }, body: JSON.stringify(dSend) });
@@ -2617,7 +2638,7 @@ async function zapiszIPrzeslij() {
   toast('📤 Wysyłanie na Google Drive...');
   try {
     d.uid = d.uid || ppUid();           // stały identyfikator: ta sama wysyłka dwa razy nie robi dubla w arkuszu
-    const dSend = {...d, photos:[]};
+    const dSend = {...d, photos:[]}; delete dSend.podpisSerwisanta; delete dSend.podpisKlienta;
     // dsgDetektory serializujemy do JSON stringa żeby GAS nie dostał [object Object]
     if (dSend.dsgDetektory && Array.isArray(dSend.dsgDetektory)) {
       dSend.dsgDetektory = JSON.stringify(dSend.dsgDetektory);
@@ -2707,6 +2728,7 @@ function resetForm() {
   document.getElementById('infoKolejnySerwis').value = '';
   try { ppPoprzOdswiez(); } catch(e) {}
   resetPhotos();
+  try { sigClear('sigSerw'); sigClear('sigKlient'); } catch(e) {}
   document.getElementById('wynikPrzegladu').value = '';
   // Data → dzisiaj
   const today = new Date();
@@ -2939,6 +2961,7 @@ function showDetailProto(p) {
       (p.firmaObiektu ? 'Firma obiektu: <b style="color:var(--text)">' + p.firmaObiektu + '</b><br>' : '') +
       (p.uprawnieniaPrzedst ? 'Nr uprawnień: <b style="color:var(--text)">' + p.uprawnieniaPrzedst + '</b>' : '') +
       '</div>' : ''}
+    ${(p.podpisSerwisanta||p.podpisKlienta) ? '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">' + [['Serwisant',p.podpisSerwisanta],['Zleceniodawca',p.podpisKlienta]].filter(function(x){return x[1];}).map(function(x){return '<div style="flex:1;min-width:130px"><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">✍️ '+x[0]+'</div><img src="'+x[1]+'" style="background:#fff;border-radius:8px;max-width:100%;max-height:70px;margin-top:4px"></div>';}).join('') + '</div>' : ''}
     ${p._niepotw ? `<div style="margin-top:14px;background:rgba(241,196,15,.1);border:1px solid rgba(241,196,15,.45);border-radius:10px;padding:10px 12px">
       <div style="font-size:13px;font-weight:700;color:#f1c40f;margin-bottom:6px">⚠️ Nie potwierdzono wysyłki do arkusza</div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Protokół jest tylko w tym telefonie. Ponowna wysyłka nie zrobi dubla.</div>
@@ -7200,6 +7223,7 @@ function generatePDF(id) {
 }
 
 function _generatePDFFromProto(p) {
+  try { p = sigDolacz(p); } catch(e) {}
   if (isTabTyp(p.typ)) {   // rozpiska gaśnic/hydrantów: własny układ, bez okna wyboru terminu
     toast('Przygotowywanie PDF...');
     loadJsPDF(function(err) {
@@ -7996,6 +8020,7 @@ function _doGeneratePDF(p) {
     checkY(20);
     doc.setFont(FONT,'normal'); doc.setFontSize(9); doc.setTextColor(BLACK[0],BLACK[1],BLACK[2]);
     doc.text('Kontrole przeprowadzil:', ML, y); y += 12;
+    sigPdf(doc, p.podpisSerwisanta, ML + 2, y - 1, 55, 11, true);
     hline(y); y += 4;
     doc.setFont(FONT,'normal'); doc.setFontSize(7.5); doc.setTextColor(GRAY[0],GRAY[1],GRAY[2]);
     doc.text('(podpis i pieczatka)', ML, y); y += 10;
@@ -8060,6 +8085,23 @@ function _doGeneratePDF(p) {
     sekcja('Uwagi do inwestora', p.uwagi);
   }
   // INFO DO KOLEJNEGO SERWISU - celowo pominiete (nie dla klienta)
+
+  // Podpisy odręczne (tylko gdy złożone; DSG ma własny podpis wyżej)
+  if (p.typ !== 'DSG' && (p.podpisSerwisanta || p.podpisKlienta)) {
+    checkY(44); y += 4;
+    sectionHead('PODPISY');
+    y += 2;
+    var colW = 76, xL = ML + colW / 2 + 2, xR = ML + TW - colW / 2 - 2, yb = y + 22;
+    sigPdf(doc, p.podpisSerwisanta, xL, yb - 1, 60, 20);
+    sigPdf(doc, p.podpisKlienta, xR, yb - 1, 60, 20);
+    doc.setDrawColor(150,150,150); doc.setLineWidth(0.25);
+    doc.line(xL - colW / 2, yb, xL + colW / 2, yb); doc.line(xR - colW / 2, yb, xR + colW / 2, yb);
+    doc.setFont(FONT,'normal'); doc.setFontSize(7.5); doc.setTextColor(GRAY[0],GRAY[1],GRAY[2]);
+    doc.text(pl('Wykonawca' + (p.serwisant ? ': ' + p.serwisant : '')), xL, yb + 4, { align: 'center' });
+    doc.text(pl('Zleceniodawca' + (p.przedstawiciel && p.przedstawiciel !== '-' ? ': ' + p.przedstawiciel : '')), xR, yb + 4, { align: 'center' });
+    doc.setTextColor(BLACK[0],BLACK[1],BLACK[2]);
+    y = yb + 10;
+  }
 
   // ── Stopka na wszystkich stronach ───────────────────
   var pageCount = doc.internal.getNumberOfPages();
@@ -9275,6 +9317,93 @@ setTimeout(function(){ sync(true); },2500);
     window._blTxt=txt;
   }
 })();
+</script>
+<script>
+// ===================== PODPISY ODRĘCZNE =====================
+// Model: strokes (punkty 0..1 względem ramki) + opcjonalny obraz z wczytanego szkicu. Eksport: PNG na białym tle, przycięty do podpisu.
+var _sig = {};
+function _sigS(id) { return _sig[id] || (_sig[id] = { strokes: [], img: null, cur: null }); }
+function _sigFit(c) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return false;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  return true;
+}
+function _sigDraw(id) {
+  const c = document.getElementById(id); if (!c || !_sigFit(c)) return;
+  const x = c.getContext('2d'), st = _sigS(id), W = c.width, H = c.height, dpr = window.devicePixelRatio || 1;
+  x.clearRect(0, 0, W, H);
+  if (st.img && st.img.complete && st.img.naturalWidth) {
+    const k = Math.min(W / st.img.naturalWidth, H / st.img.naturalHeight, 1.5), iw = st.img.naturalWidth * k, ih = st.img.naturalHeight * k;
+    x.drawImage(st.img, (W - iw) / 2, (H - ih) / 2, iw, ih);
+  }
+  x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#111'; x.fillStyle = '#111'; x.lineWidth = 2.6 * dpr;
+  st.strokes.forEach(function(s) {
+    if (s.length === 1) { x.beginPath(); x.arc(s[0][0] * W, s[0][1] * H, 1.3 * dpr, 0, 6.3); x.fill(); return; }
+    x.beginPath(); x.moveTo(s[0][0] * W, s[0][1] * H);
+    for (let i = 1; i < s.length; i++) { const mx = (s[i-1][0] + s[i][0]) / 2 * W, my = (s[i-1][1] + s[i][1]) / 2 * H; x.quadraticCurveTo(s[i-1][0] * W, s[i-1][1] * H, mx, my); }
+    x.lineTo(s[s.length-1][0] * W, s[s.length-1][1] * H); x.stroke();
+  });
+}
+function sigInit() {
+  ['sigSerw', 'sigKlient'].forEach(function(id) {
+    const c = document.getElementById(id); if (!c || c._sigOk) return; c._sigOk = true;
+    const pt = function(e) { const r = c.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+    c.addEventListener('pointerdown', function(e) {
+      e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch(x) {}
+      _sigFit(c); const st = _sigS(id); st.cur = [pt(e)]; st.strokes.push(st.cur); _sigDraw(id);
+    });
+    c.addEventListener('pointermove', function(e) {
+      const st = _sigS(id); if (!st.cur) return; e.preventDefault();
+      const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [e];
+      (evs.length ? evs : [e]).forEach(function(ev) { st.cur.push(pt(ev)); }); _sigDraw(id);
+    });
+    const end = function(e) { const st = _sigS(id); if (st.cur) { st.cur = null; _sigDraw(id); } };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    c.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+  });
+  sigOdswiez();
+}
+function sigOdswiez() { ['sigSerw', 'sigKlient'].forEach(_sigDraw); }
+function sigClear(id) { const st = _sigS(id); st.strokes = []; st.img = null; st.cur = null; _sigDraw(id); }
+function sigSet(id, data) {
+  sigClear(id); if (!data) return;
+  const st = _sigS(id), im = new Image(); st.img = im;
+  im.onload = function() { _sigDraw(id); }; im.src = data;
+}
+// PNG (biały podkład, przycięty do podpisu z marginesem) albo '' gdy pusto
+function sigGet(id) {
+  const st = _sigS(id); if (!st.strokes.length && !st.img) return '';
+  const c = document.getElementById(id); if (!c || !_sigFit(c)) return st.img ? st.img.src : '';
+  _sigDraw(id);
+  const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return '';
+  const pad = Math.round(8 * (window.devicePixelRatio || 1));
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, o.width, o.height); ox.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL('image/png');
+}
+// dołącz podpisy z lokalnej kopii, gdy protokół pochodzi z serwera (serwer ich nie przechowuje)
+function sigDolacz(p) {
+  if (!p || (p.podpisSerwisanta && p.podpisKlienta)) return p;
+  let l = null;
+  try { l = (protokoly || []).find(function(x) { return (p.uid && x.uid === p.uid) || String(x.id) === String(p.id); }); } catch(e) {}
+  if (!l || (!l.podpisSerwisanta && !l.podpisKlienta)) return p;
+  return Object.assign({}, p, { podpisSerwisanta: p.podpisSerwisanta || l.podpisSerwisanta || '', podpisKlienta: p.podpisKlienta || l.podpisKlienta || '' });
+}
+// rysuje podpis w PDF: wyśrodkowany w [cx±maxW/2], dolną krawędzią na yBottom
+function sigPdf(doc, data, cx, yBottom, maxW, maxH, left) {
+  if (!data) return;
+  try {
+    const ip = doc.getImageProperties(data), k = Math.min(maxW / ip.width, maxH / ip.height), w = ip.width * k, h = ip.height * k;
+    doc.addImage(data, 'PNG', left ? cx : cx - w / 2, yBottom - h, w, h);
+  } catch(e) { console.warn('podpis w PDF:', e); }
+}
+window.addEventListener('DOMContentLoaded', function() { sigInit(); });
+window.addEventListener('resize', function() { try { sigOdswiez(); } catch(e) {} });
 </script>
 </body>
 </html>
