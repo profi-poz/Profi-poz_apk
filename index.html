@@ -643,6 +643,7 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
         <div class="stat-c"><div class="stat-v" id="stFail" style="color:#e74c3c">0</div><div class="stat-l">Negatywnych</div></div>
       </div>
       <button class="btn btn-red" onclick="exportAllToExcel()">📊 Eksportuj wszystkie do Excel</button>
+      <div id="histTimer" style="display:none;color:#e74c3c;font-weight:700;font-size:13px;text-align:center;padding:8px 0"></div>
       <div id="protoList" class="proto-list"></div>
       <div id="emptyList" class="empty" style="display:none">
         <div class="emoji">📭</div>
@@ -789,9 +790,14 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 165</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 172</div>
       </div>
-      <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść całą historię</button>
+      <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
+      <div id="lokPanel" style="display:none;margin-bottom:10px">
+        <div style="font-size:12px;color:var(--muted);line-height:1.5;padding:8px 10px;margin-bottom:8px;background:var(--surface2);border:1px solid var(--border);border-radius:8px">ℹ️ To kopie zapisane w tym telefonie. Protokoły z serwera (zakładka Historia) nie są tu ruszane. Lokalne służą tylko do podglądu — bez edycji, PDF i usuwania pojedynczych.</div>
+        <div id="lokList" class="proto-list"></div>
+      </div>
+      <button class="btn btn-red" onclick="clearHistory()">🗑️ Wyczyść lokalnie zapisane protokoły</button>
     </div>
 
 
@@ -1101,6 +1107,35 @@ const OBSOLETE_URLS = [
   }
 })();
 if (!localStorage.getItem('serverUrl')) localStorage.setItem('serverUrl', DEFAULT_SERVER_URL);
+
+// ===== Ustawienia globalne: plik config.json obok index.html (GitHub) =====
+// {"serverUrl":"https://script.google.com/macros/s/…/exec","apiKey":"","excelFileName":"protokoly.xlsx"}
+// Zmiana pliku → każde urządzenie przejmuje nowe wartości przy najbliższym otwarciu. Ręczna zmiana w zakładce Serwer
+// działa do następnej zmiany pliku. Puste pole w pliku = nie ruszaj ustawienia na urządzeniu.
+function cfgGlobalnyZastosuj() {
+  return fetch('config.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(c) {
+      if (!c || typeof c !== 'object') return;
+      const u = String(c.serverUrl || '').trim(), k = String(c.apiKey || '').trim(), x = String(c.excelFileName || '').trim();
+      if (u && !/^https:\/\/script\.google\.com\/(?:a\/macros\/[^\/]+|macros)\/s\/[\w-]+\/exec$/.test(u)) { console.warn('config.json: nieprawidłowy serverUrl — pominięto'); return; }
+      const hash = JSON.stringify([u, k, x]);
+      if (localStorage.getItem('cfgHash') === hash) return;   // ta wersja pliku już zastosowana
+      const stary = localStorage.getItem('serverUrl') || '';
+      if (u) localStorage.setItem('serverUrl', u);
+      if (k) localStorage.setItem('apiKey', k);
+      if (x) localStorage.setItem('excelFileName', x);
+      localStorage.setItem('cfgHash', hash);
+      try { loadServerConfig(); } catch(e) {}
+      if (u && u !== stary) {   // nowy serwer: stare dane z poprzedniego nie mają tu sensu
+        try { localStorage.removeItem('srvCacheV1'); serverProtokoly = []; allProtokoly = []; } catch(e) {}
+        try { syncFromServer({ fast: true }).then(function() { renderHistory(); }); } catch(e) {}
+      }
+      try { toast('🌐 Zastosowano ustawienia globalne'); } catch(e) {}
+    })
+    .catch(function() {});   // brak pliku / offline — zostają ustawienia z urządzenia
+}
+window.addEventListener('DOMContentLoaded', function() { cfgGlobalnyZastosuj(); });
 
 // Załaduj obiekty do autocomplete przy starcie
 window.addEventListener('DOMContentLoaded', function() {
@@ -1486,8 +1521,9 @@ function showScreen(name) {
   if (tEl) tEl.textContent = t[0];
   if (sEl) sEl.textContent = t[1];
   if(name==='historia') {
-    document.getElementById('protoList').innerHTML='<div style="text-align:center;padding:40px;color:var(--muted)">⏳ Ładowanie...</div>';
-    syncFromServer().then(() => renderHistory());
+    try { renderHistory(); } catch(e) {}   // od razu to, co już znane (pamięć telefonu); świeże dojdzie za chwilę
+    histTimerStart(30);
+    syncFromServer({fast:true}).then(() => { histTimerStop(); renderHistory(); });
   }
   if(name==='panel'){
     _panelTyp='';_panelWynik='';_panelObiekt=null;
@@ -1929,6 +1965,7 @@ function _pokazFormularzEdycjiTab(p, kto) {
   overlay.id = 'edycjaFormModal';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9000;overflow-y:auto;padding:20px;box-sizing:border-box';
   const pola = [
+    { key: 'data', label: 'Data przeglądu', type: 'date' },
     { key: 'obiekt', label: 'Obiekt', type: 'textarea' },
     { key: 'adres', label: 'Adres', type: 'textarea' },
     { key: 'tabOd', label: 'Okres od', type: 'month' },
@@ -1944,7 +1981,7 @@ function _pokazFormularzEdycjiTab(p, kto) {
     const val = tabEsc(raw);
     const st = 'width:100%;box-sizing:border-box;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:\'Barlow\',sans-serif;font-size:14px;padding:10px 12px;outline:none';
     if (f.type === 'textarea') return '<div style="margin-bottom:12px">' + lab(f.label) + '<textarea data-key="' + f.key + '" style="' + st + ';resize:none;overflow:hidden;min-height:48px" oninput="this.style.height=\'auto\';this.style.height=(this.scrollHeight+2)+\'px\'">' + val + '</textarea></div>';
-    return '<div style="margin-bottom:12px">' + lab(f.label) + '<input type="month" data-key="' + f.key + '" value="' + val + '" style="' + st + '"></div>';
+    return '<div style="margin-bottom:12px">' + lab(f.label) + '<input type="' + (f.type === 'date' ? 'date' : 'month') + '" data-key="' + f.key + '" value="' + (f.type === 'date' ? tabEsc(String(raw).slice(0, 10)) : val) + '" style="' + st + '"></div>';
   }).join('');
   overlay.innerHTML =
     '<div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:580px;margin:0 auto">'
@@ -1971,14 +2008,14 @@ async function _zapiszEdycjeTab() {
   const p = window._currentDetailProto; const kto = (typeof authCanEdit === 'function' && authCanEdit() && typeof authNazwa === 'function') ? authNazwa() : ((document.querySelector('#edycjaFormModal b') || {}).textContent || '?');
   if (!p || _edBusy || !_tabEd) return;
   const typ = p.typ;
-  const LAB = { obiekt:'Obiekt', adres:'Adres', tabOd:'Okres od', tabDo:'Okres do', tabNastepny:'Następny przegląd', tabUwagi:'Uwagi przeglądu', infoKolejnySerwis:'Info serwis', adnotacjeBiuro:'Adnotacje biuro' };
+  const LAB = { data:'Data przeglądu', obiekt:'Obiekt', adres:'Adres', tabOd:'Okres od', tabDo:'Okres do', tabNastepny:'Następny przegląd', tabUwagi:'Uwagi przeglądu', infoKolejnySerwis:'Info serwis', adnotacjeBiuro:'Adnotacje biuro' };
   const zmiany = {}, poprzednie = {};
   document.querySelectorAll('#edycjaInputy [data-key]').forEach(function (el) {
     const key = el.dataset.key; if (!LAB[key]) return;
     const nowa = el.value.trim();
     let stara = p[key] !== undefined ? p[key] : ''; if (stara === '-' || stara === '—') stara = '';
     stara = String(stara).trim();
-    if (nowa !== stara) { if (key === 'obiekt' && !nowa) return; zmiany[key] = nowa; poprzednie[key] = stara; }
+    if (nowa !== stara) { if ((key === 'obiekt' || key === 'data') && !nowa) return; zmiany[key] = nowa; poprzednie[key] = stara; }
   });
   const nowe = tabNormPoz(typ, _tabEd.rows), stare = tabNormPoz(typ, tabParsePoz(p));
   if (!nowe.length) { toast('⚠️ Protokół musi mieć co najmniej jedną pozycję', 1); return; }
@@ -2704,10 +2741,49 @@ function wynikIco(w) {
   if (w.toLowerCase().includes('uwag')) return '⚠️';
   return '✅';
 }
+// Historia = protokoły, które są na serwerze (lokalne kopie są osobno: Ustawienia → Moje protokoły lokalne)
+function _srvZbiory() {
+  const ids = new Set(), uids = new Set(), keys = new Set();
+  serverProtokoly.forEach(function(sp) { if (!sp) return; ids.add(String(sp.id)); if (sp.uid) uids.add(String(sp.uid)); keys.add((sp.obiekt||'').trim().toLowerCase() + '|' + (sp.data||'') + '|' + (sp.typ||'')); });
+  return { ids: ids, uids: uids, keys: keys };
+}
+function _naSerwerze(p, z) {
+  if (!p || p._niepotw) return false;
+  if (Number(p.id) > 1e12 && Date.now() - Number(p.id) < 15 * 60 * 1000) return true;   // świeżo wysłany — widoczny od razu, zanim wróci z serwera
+  return z.ids.has(String(p.id)) || !!(p.uid && z.uids.has(String(p.uid))) || z.keys.has((p.obiekt||'').trim().toLowerCase() + '|' + (p.data||'') + '|' + (p.typ||''));
+}
+function _histSerwer() {
+  const base = allProtokoly.length ? allProtokoly : protokoly;
+  if (!localStorage.getItem('serverUrl')) return base;   // tryb bez serwera: wszystko jest lokalne
+  const z = _srvZbiory();
+  return base.filter(function(p) { return _naSerwerze(p, z); });
+}
+function lokToggle() { const pn = document.getElementById('lokPanel'); pn.style.display = pn.style.display === 'none' ? '' : 'none'; lokOdswiez(); }
+function lokOdswiez() {
+  const cnt = document.getElementById('lokCnt'); if (!cnt) return;
+  const niep = protokoly.filter(function(p) { return p && p._niepotw; }).length;
+  cnt.textContent = '(' + protokoly.length + (niep ? ' · ⚠️ ' + niep + ' niewysłanych' : '') + ')';
+  const pn = document.getElementById('lokPanel'); if (!pn || pn.style.display === 'none') return;
+  const lst = [...protokoly].sort(cmpWyslano);
+  window._lokView = lst;
+  document.getElementById('lokList').innerHTML = lst.length ? lst.map(function(p, idx) { return `
+    <div class="proto-card" onclick="showDetailByIdx(${idx},'l')">
+      <div class="proto-top">
+        <span class="proto-nr">${p.nr||'-'}</span>
+        <span class="type-badge tb-${(p.typ||'').toLowerCase()}">${p.typ}</span>
+        <span style="margin-left:auto;font-size:12px;color:var(--muted)">${p.data}</span>
+      </div>
+      <div class="proto-obj">${p.obiekt}</div>
+      <div class="proto-meta"><span>${p.serwisant||''}</span><span>${p.rodzaj||''}</span></div>
+      ${p._niepotw ? '<div class="proto-result" style="color:#f1c40f">⚠️ Nie potwierdzono wysyłki</div>' : ''}
+    </div>`; }).join('') : '<div style="text-align:center;color:var(--muted);font-size:13px;padding:14px">Brak lokalnych protokołów.</div>';
+}
 function renderHistory() {
   const list = document.getElementById('protoList');
   const empty = document.getElementById('emptyList');
-  const all = allProtokoly.length ? allProtokoly : protokoly;
+  const all = _histSerwer();
+  window._histView = all;
+  lokOdswiez();
   document.getElementById('stTotal').textContent = all.length;
   const _bezTab = all.filter(p => !isTabTyp(p.typ));   // gaśnice/hydranty nie mają wyniku w aplikacji
   document.getElementById('stOk').textContent = _bezTab.filter(p=>p.wynik==='Sprawny').length;
@@ -2717,7 +2793,8 @@ function renderHistory() {
   if (!all.length) { list.innerHTML=''; empty.style.display=''; return; }
   empty.style.display = 'none';
 
-  list.innerHTML = [...all].map((p, idx) => `
+  const _lim = Math.max(20, window._histLimit || 20);
+  list.innerHTML = [...all].map((p, idx) => idx >= _lim ? '' : `
     <div class="proto-card" onclick="showDetailByIdx(${idx})">
       <div class="proto-top">
         <span class="proto-nr">${p.nr||'-'}</span>
@@ -2733,8 +2810,27 @@ function renderHistory() {
         ${wynikIco(p.wynik)} ${p.wynik||'Brak'}
       </div>`}
     </div>
-  `).join('');
+  `).join('') + (all.length > _lim ? `<button id="histMoreBtn" style="width:100%;margin:10px 0 4px;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:14px;font-weight:600" onclick="histPokazWiecej()">⬇️ Pokaż kolejne 15 (zostało ${all.length - _lim})</button>` : '');
 }
+// Czerwony licznik ładowania historii — znika, gdy tylko dojdzie pierwsza porcja
+function histTimerStart(sek) {
+  const el = document.getElementById('histTimer'); if (!el) return;
+  clearInterval(window._histTmr);
+  const koniec = Date.now() + sek * 1000;
+  const tick = function() {
+    const ile = Math.ceil((koniec - Date.now()) / 1000);
+    el.style.display = '';
+    el.textContent = ile > 0 ? '⏳ Ładowanie historii… pozostało ' + ile + ' s' : '⏳ Serwer odpowiada wolno — ponawiam…';
+  };
+  tick(); window._histTmr = setInterval(tick, 500);
+}
+function histTimerStop() {
+  clearInterval(window._histTmr);
+  const el = document.getElementById('histTimer'); if (!el) return;
+  if (window._syncOk === false) { el.style.display = ''; el.textContent = '⚠️ Nie udało się pobrać z serwera — pokazuję ostatnią zapisaną listę'; setTimeout(function(){ if (el.textContent.indexOf('⚠️') === 0) el.style.display = 'none'; }, 6000); }
+  else el.style.display = 'none';
+}
+function histPokazWiecej() { window._histLimit = Math.max(20, window._histLimit || 20) + 20; renderHistory(); }
 
 function updateBadge() {
   const b = document.getElementById('navBadge');
@@ -2743,18 +2839,21 @@ function updateBadge() {
 }
 
 function clearHistory() {
-  if (!confirm('Usunąć WSZYSTKIE protokoły?')) return;
+  const niep = protokoly.filter(function(p) { return p && p._niepotw; }).length;
+  if (!confirm('Usunąć ' + protokoly.length + ' protokołów zapisanych lokalnie w tym telefonie?\n\nProtokoły na serwerze (Historia) zostają nietknięte.' + (niep ? '\n\n⚠️ ' + niep + ' z nich nie ma potwierdzonej wysyłki do arkusza — te zostaną bezpowrotnie usunięte!' : ''))) return;
   protokoly = [];
   localStorage.setItem(SK, JSON.stringify(protokoly));
-  renderHistory(); updateBadge();
-  toast('🗑️ Historia wyczyszczona');
+  try { _syncMerge(); } catch(e) {}
+  renderHistory(); updateBadge(); lokOdswiez();
+  toast('🗑️ Usunięto lokalne kopie');
 }
 
 // ===================== MODAL DETAIL =====================
-function showDetailByIdx(idx) {
-  const all = allProtokoly.length ? allProtokoly : protokoly;
+function showDetailByIdx(idx, src) {
+  const all = src === 'l' ? (window._lokView || []) : (window._histView || (allProtokoly.length ? allProtokoly : protokoly));
   const p = all[idx];
   if (!p) return;
+  window._podgladTmp = (src === 'l');
   showDetailProto(p);
 }
 
@@ -2768,6 +2867,7 @@ function showDetail(id) {
 
 function showDetailProto(p) {
   if (!p) return;
+  const _podglad = !!window._podgladTmp; window._podgladTmp = false;
   window._currentDetailProto = p; // Zapamiętaj aktualny protokół
   const typ = p.typ;
   const allItems = getCL()[typ] || getCL().Inne || CL[typ] || CL.Inne;
@@ -2843,13 +2943,13 @@ function showDetailProto(p) {
       <div style="font-size:13px;font-weight:700;color:#f1c40f;margin-bottom:6px">⚠️ Nie potwierdzono wysyłki do arkusza</div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Protokół jest tylko w tym telefonie. Ponowna wysyłka nie zrobi dubla.</div>
       <button class="btn btn-red" style="margin:0;width:100%" onclick="ponowWysylke('${p.id}')">📤 Wyślij ponownie</button></div>` : ''}
-    <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
+    ${_podglad ? '<div style="margin-top:16px;font-size:12px;color:var(--muted);text-align:center;padding:8px;border:1px dashed var(--border);border-radius:8px">👁️ Podgląd lokalnej kopii — bez edycji i innych funkcji</div>' : `<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-red" style="flex:1;margin:0;min-width:80px" onclick="biuroAction('excel', window._currentDetailProto?.id || '${p.id}')">📊 Excel</button>
       <button class="btn btn-ghost" style="flex:1;margin:0;min-width:80px;color:#e67e22;border-color:#e67e22" onclick="generatePDFCurrent()">🖨️ PDF</button>
       <button class="btn btn-ghost" style="flex:1;margin:0;min-width:80px;color:#6495ed;border-color:#6495ed" onclick="edytujProtokol()">✏️ Edytuj</button>
       ${p.viewUrl ? `<button class="btn btn-ghost" style="flex:1;margin:0;min-width:80px;color:var(--accent)" onclick="showLinkModal('${p.viewUrl}','${p.nr||''}')">🔗 Link</button>` : ''}
       <button class="btn btn-ghost" style="flex:1;margin:0;min-width:80px;color:#e74c3c;border-color:#e74c3c" onclick="biuroAction('del','${p.id}')">🗑️ Usuń</button>
-    </div>
+    </div>`}
     ${(p._historia && p._historia.length) ? `
     <div style="margin-top:16px;background:rgba(100,149,237,.06);border:1px solid rgba(100,149,237,.2);border-radius:8px;padding:10px 12px">
       <div style="font-size:11px;color:#6495ed;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">📋 Historia zmian</div>
@@ -3059,6 +3159,7 @@ function _pokazFormularzEdycji(p, kto) {
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9000;overflow-y:auto;padding:20px;box-sizing:border-box';
 
   const pola = [
+    { key:'data', label:'Data przeglądu', type:'date' },
     { key:'obiekt',           label:'Obiekt / Lokalizacja',    type:'textarea' },
     { key:'modelCentrali',    label:'Model centrali',           type:'text' },
     { key:'lokalizacjaCentral',label:'Lokalizacja centrali',   type:'textarea' },
@@ -3082,6 +3183,11 @@ function _pokazFormularzEdycji(p, kto) {
       <div style="margin-bottom:12px">
         <label style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:4px">${f.label}</label>
         <textarea data-key="${f.key}" style="width:100%;box-sizing:border-box;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;padding:10px 12px;outline:none;resize:none;overflow:hidden;min-height:60px" oninput="this.style.height='auto';this.style.height=(this.scrollHeight+2)+'px'">${val}</textarea>
+      </div>`;
+    if (f.type === 'date') return `
+      <div style="margin-bottom:12px">
+        <label style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:4px">${f.label}</label>
+        <input type="date" data-key="${f.key}" value="${String(raw).slice(0,10)}" style="width:100%;box-sizing:border-box;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;padding:10px 12px;outline:none">
       </div>`;
     if (f.type === 'select') return `
       <div style="margin-bottom:12px">
@@ -3161,8 +3267,8 @@ function _pokazFormularzEdycji(p, kto) {
   _edPodlaczWygode(p);
 }
 
-const ED_POLA = ['obiekt','modelCentrali','iloscCentral','lokalizacjaCentral','wynik','usterki','zalecenia','nieprawidlowosci','zalecenieNieprawidl','infoKolejnySerwis','adnotacjeBiuro','uwagiInwestora'];
-const ED_LABELS = {obiekt:'Obiekt',modelCentrali:'Model',iloscCentral:'Ilość central',lokalizacjaCentral:'Lokalizacja',
+const ED_POLA = ['data','obiekt','modelCentrali','iloscCentral','lokalizacjaCentral','wynik','usterki','zalecenia','nieprawidlowosci','zalecenieNieprawidl','infoKolejnySerwis','adnotacjeBiuro','uwagiInwestora'];
+const ED_LABELS = {data:'Data przeglądu',obiekt:'Obiekt',modelCentrali:'Model',iloscCentral:'Ilość central',lokalizacjaCentral:'Lokalizacja',
   wynik:'Wynik',usterki:'Usterki',zalecenia:'Zalecenia',nieprawidlowosci:'Nieprawidłowości',zalecenieNieprawidl:'Zalecenie',
   infoKolejnySerwis:'Info serwis',adnotacjeBiuro:'Adnotacje biuro',uwagiInwestora:'Uwagi inwestora'};
 let _edBusy = false;
@@ -3235,7 +3341,7 @@ async function _zapiszEdycje(protoId, kto) {
     const nowa = el.value.trim();
     let stara = p[key] !== undefined ? p[key] : ''; if (stara === '-' || stara === '—') stara = '';
     stara = String(stara).trim();
-    if (nowa !== stara) { zmiany[key] = nowa; poprzednie[key] = stara; }
+    if (nowa !== stara) { if (key === 'data' && !nowa) return; zmiany[key] = nowa; poprzednie[key] = stara; }
   });
   // tylko zmienione punkty listy kontrolnej
   const chkZm = {}, nowaChk = Object.assign({}, p.checklist || {}), chkOpis = [];
@@ -3383,34 +3489,87 @@ function closeModal() { document.getElementById('detailModal').classList.remove(
 document.getElementById('detailModal').addEventListener('click', e => { if(e.target===e.currentTarget) closeModal(); });
 
 // ===== SYNC Z SERWERA =====
-async function syncFromServer() {
+function _srvCacheSave(arr) {
+  try { localStorage.setItem('srvCacheV1', JSON.stringify(arr)); return; } catch(e) {}
+  try { localStorage.setItem('srvCacheV1', JSON.stringify(arr.map(function(p){ const o = Object.assign({}, p); delete o._historia; return o; }))); } catch(e) { try { localStorage.removeItem('srvCacheV1'); } catch(e2) {} }
+}
+function _syncNorm(pr) {
+  if (isTabTyp(pr.typ)) pr = Object.assign({}, pr, { tabOd: tabFixM(pr.tabOd), tabDo: tabFixM(pr.tabDo), tabNastepny: tabFixM(pr.tabNastepny) });
+  if (pr.typ === 'DSG' && typeof pr.dsgDetektory === 'string' && pr.dsgDetektory) {
+    try { pr = Object.assign({}, pr, { dsgDetektory: JSON.parse(pr.dsgDetektory) }); } catch(e) {}
+  }
+  return pr;
+}
+// jedna porcja listy z serwera (JSONP); null = brak odpowiedzi
+function _syncPage(url, off, lim) {
+  return new Promise(function(resolve) {
+    const cbName = 'sync_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const script = document.createElement('script'); let done = false;
+    const end = function(v) { if (done) return; done = true; resolve(v); };
+    window[cbName] = function(json) {
+      delete window[cbName];
+      try { document.head.removeChild(script); } catch(e) {}
+      end(json && json.status === 'ok' && Array.isArray(json.protokoly) ? json : null);
+    };
+    script.onerror = function() { delete window[cbName]; end(null); };
+    script.src = url + '?list=1' + (lim ? '&lim=' + lim + '&off=' + off : '') + '&callback=' + cbName;
+    document.head.appendChild(script);
+    setTimeout(function() { end(null); }, 30000);   // callback zostaje — spóźniona odpowiedź nie psuje stanu
+  });
+}
+window._syncGen = 0;
+async function syncFromServer(opt) {
   const url = localStorage.getItem('serverUrl');
   if (!url) return;
-  try {
-    await new Promise((resolve, reject) => {
-      const cbName = 'sync_' + Date.now();
-      const script = document.createElement('script');
-      window[cbName] = function(json) {
-        delete window[cbName];
-        document.head.removeChild(script);
-        if (json.status === 'ok' && Array.isArray(json.protokoly)) {
-          serverProtokoly = json.protokoly.map(function(pr) {
-            if (isTabTyp(pr.typ)) pr = Object.assign({}, pr, { tabOd: tabFixM(pr.tabOd), tabDo: tabFixM(pr.tabDo), tabNastepny: tabFixM(pr.tabNastepny) });
-            if (pr.typ === 'DSG' && typeof pr.dsgDetektory === 'string' && pr.dsgDetektory) {
-              try { pr = Object.assign({}, pr, { dsgDetektory: JSON.parse(pr.dsgDetektory) }); } catch(e) {}
-            }
-            return pr;
-          });        }
-        resolve();
-      };
-      script.onerror = () => { delete window[cbName]; resolve(); };
-      script.src = url + '?list=1&callback=' + cbName;
-      document.head.appendChild(script);
-      setTimeout(() => { delete window[cbName]; resolve(); }, 10000);
-    });
-  } catch(e) {
-    serverProtokoly = [];
+  const gen = ++window._syncGen;
+  window._syncOk = true;
+  const fast = !!(opt && opt.fast);
+  if (!serverProtokoly.length) { try { const c = JSON.parse(localStorage.getItem('srvCacheV1') || '[]'); if (Array.isArray(c) && c.length) serverProtokoly = c; } catch(e) {} }   // ostatnia znana lista: ekran od razu pełny, nawet gdy serwer jest wolny
+  const prev = serverProtokoly.slice();
+  let acc = [], off = 0, kompletne = false, proby = 0, first = true;
+  while (gen === window._syncGen) {
+    const page = await _syncPage(url, off, first ? 20 : 100);
+    if (gen !== window._syncGen) return;
+    if (!page) { if (++proby >= 3) { window._syncOk = false; break; } continue; }   // porcja nie doszła — ponów (do 3 razy), potem zostaje to, co już jest
+    proby = 0;
+    acc = acc.concat(page.protokoly.map(_syncNorm));
+    off += page.protokoly.length;
+    if (typeof page.total !== 'number' || off >= page.total || !page.protokoly.length) kompletne = true;
+    if (kompletne) { serverProtokoly = acc; _srvCacheSave(acc); }
+    else {   // częściowo: świeże najnowsze + wcześniej znane starsze
+      const have = new Set(acc.map(function(x) { return String(x.id); }));
+      serverProtokoly = acc.concat(prev.filter(function(x) { return !have.has(String(x.id)); }));
+    }
+    first = false;
+    if (kompletne) break;
+    if (fast && acc.length) {   // start aplikacji: pierwsze 15 pokaż od razu, resztę dociągnij w tle
+      _syncMerge();
+      setTimeout(function() { _syncRest(url, gen, acc, off, prev); }, 0);
+      return;
+    }
+    _syncMerge();
+    try { renderHistory(); } catch(e) {}
   }
+  if (gen !== window._syncGen) return;
+  _syncMerge();
+}
+async function _syncRest(url, gen, acc, off, prev) {
+  let proby = 0, kompletne = false;
+  while (gen === window._syncGen && !kompletne) {
+    const page = await _syncPage(url, off, 100);
+    if (gen !== window._syncGen) return;
+    if (!page) { if (++proby >= 3) break; continue; }
+    proby = 0;
+    acc = acc.concat(page.protokoly.map(_syncNorm)); off += page.protokoly.length;
+    if (typeof page.total !== 'number' || off >= page.total || !page.protokoly.length) kompletne = true;
+    if (kompletne) { serverProtokoly = acc; _srvCacheSave(acc); }
+    else { const have = new Set(acc.map(function(x) { return String(x.id); })); serverProtokoly = acc.concat(prev.filter(function(x) { return !have.has(String(x.id)); })); }
+    _syncMerge();
+    try { renderHistory(); } catch(e) {}
+    try { const b = document.getElementById('biuroList'); if (b && b.offsetParent) _biuroRenderInner(); } catch(e) {}
+  }
+}
+function _syncMerge() {
   // Połącz: serwer + lokalne, bez duplikatów (po id)
   // Filtruj tylko prawdziwe protokoły (mają typ z listy instalacji)
   const VALID_TYPY = new Set(['GASN','HYDR','SSP','DSO','DSG','PSP','DSP','SUG','SO_EL','SO_PN','ODD_EL','ODD_PN','ODD_GR','ODD_ME','Inne','awaryjny']);
@@ -4894,8 +5053,7 @@ function biuroRender() {
     if (!url) { doRender(); return; }
     const cbName = 'cb_biuro_list_' + Date.now();
     const timer = setTimeout(function() {
-      delete window[cbName];
-      doRender();
+      doRender();   // wolny serwer: pokaż lokalne dane od razu; callback zostaje, więc dane z serwera dołożą się po dojściu
     }, 8000);
     window[cbName] = function(res) {
       clearTimeout(timer);
