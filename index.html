@@ -807,7 +807,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 174</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 176</div>
       </div>
       <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
       <div id="lokPanel" style="display:none;margin-bottom:10px">
@@ -2678,6 +2678,7 @@ async function zapiszIPrzeslij() {
     localStorage.setItem(SK_DRAFTS, JSON.stringify(_drafts2));
     toast('📤 Wysłano — sprawdzam w arkuszu…');
     updateBadge(); resetForm();
+    if (d.podpisSerwisanta || d.podpisKlienta) setTimeout(sigSynchronizuj, 6000);
     ppWeryfikujWysylke(d);
   } catch(e) {
     d._niepotw = true;
@@ -2962,6 +2963,7 @@ function showDetailProto(p) {
       (p.uprawnieniaPrzedst ? 'Nr uprawnień: <b style="color:var(--text)">' + p.uprawnieniaPrzedst + '</b>' : '') +
       '</div>' : ''}
     ${(p.podpisSerwisanta||p.podpisKlienta) ? '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">' + [['Serwisant',p.podpisSerwisanta],['Zleceniodawca',p.podpisKlienta]].filter(function(x){return x[1];}).map(function(x){return '<div style="flex:1;min-width:130px"><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">✍️ '+x[0]+'</div><img src="'+x[1]+'" style="background:#fff;border-radius:8px;max-width:100%;max-height:70px;margin-top:4px"></div>';}).join('') + '</div>' : ''}
+    <div style="margin-top:10px;text-align:center"><button class="btn btn-ghost" style="margin:0;padding:6px 10px;font-size:12px" onclick="sigDiagnoza(window._currentDetailProto)">🔍 Diagnoza podpisów</button></div>
     ${p._niepotw ? `<div style="margin-top:14px;background:rgba(241,196,15,.1);border:1px solid rgba(241,196,15,.45);border-radius:10px;padding:10px 12px">
       <div style="font-size:13px;font-weight:700;color:#f1c40f;margin-bottom:6px">⚠️ Nie potwierdzono wysyłki do arkusza</div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Protokół jest tylko w tym telefonie. Ponowna wysyłka nie zrobi dubla.</div>
@@ -3513,8 +3515,8 @@ document.getElementById('detailModal').addEventListener('click', e => { if(e.tar
 
 // ===== SYNC Z SERWERA =====
 function _srvCacheSave(arr) {
-  try { localStorage.setItem('srvCacheV1', JSON.stringify(arr)); return; } catch(e) {}
-  try { localStorage.setItem('srvCacheV1', JSON.stringify(arr.map(function(p){ const o = Object.assign({}, p); delete o._historia; return o; }))); } catch(e) { try { localStorage.removeItem('srvCacheV1'); } catch(e2) {} }
+  try { const t = JSON.stringify(arr); if (t.length < 1200000) { localStorage.setItem('srvCacheV1', t); return; } } catch(e) {}   // duża lista: bez ciężkich pól, żeby nie zabrać miejsca protokołom i podpisom
+  try { localStorage.setItem('srvCacheV1', JSON.stringify(arr.map(function(p){ const o = Object.assign({}, p); delete o._historia; delete o.checklist; return o; }).slice(0, 400))); } catch(e) { try { localStorage.removeItem('srvCacheV1'); } catch(e2) {} }
 }
 function _syncNorm(pr) {
   if (isTabTyp(pr.typ)) pr = Object.assign({}, pr, { tabOd: tabFixM(pr.tabOd), tabDo: tabFixM(pr.tabDo), tabNastepny: tabFixM(pr.tabNastepny) });
@@ -7225,7 +7227,9 @@ function generatePDF(id) {
 function _generatePDFFromProto(p) {
   try { p = sigDolacz(p); } catch(e) {}
   if (!p._sigProba && !p.podpisSerwisanta && !p.podpisKlienta && p.uid && localStorage.getItem('serverUrl')) {   // brak lokalnego podpisu: sprawdź, czy serwer ma
+    toast('✍️ Sprawdzam podpisy na serwerze…');
     sigPobierz(p.uid).then(function(r) {
+      if (!r) toast('⚠️ Nie udało się sprawdzić podpisów na serwerze — PDF bez nich.', 1);
       _generatePDFFromProto(Object.assign({}, p, { _sigProba: 1, podpisSerwisanta: (r && r.s) || '', podpisKlienta: (r && r.k) || '' }));
     });
     return;
@@ -9361,8 +9365,10 @@ function _sigExport(st, c) {
   const pad = Math.round(8 * (c._dpr || 1));
   x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
   const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
-  const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, o.width, o.height); ox.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
-  return o.toDataURL('image/png');
+  const MAXW = 700, k = o.width > MAXW ? MAXW / o.width : 1;   // podpis nie musi być większy niż ~700 px: mniejszy plik, szybsza wysyłka, mniej pamięci
+  const o2 = document.createElement('canvas'); o2.width = Math.max(1, Math.round(o.width * k)); o2.height = Math.max(1, Math.round(o.height * k));
+  const ox = o2.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, o2.width, o2.height); ox.imageSmoothingQuality = 'high'; ox.drawImage(c, x0, y0, o.width, o.height, 0, 0, o2.width, o2.height);
+  return o2.toDataURL('image/png');
 }
 function sigOtworz(id) {
   if (document.getElementById('sigOverlay')) return;
@@ -9427,8 +9433,51 @@ function sigPobierz(uid) {
     window[cb] = function(r) { delete window[cb]; try { sc.remove(); } catch(e) {} fin(r && r.status === 'ok' ? r : null); };
     sc.onerror = function() { delete window[cb]; fin(null); };
     sc.src = url + '?podpisy=' + encodeURIComponent(uid) + '&callback=' + cb;
-    document.head.appendChild(sc); setTimeout(function() { fin(null); }, 8000);
+    document.head.appendChild(sc); setTimeout(function() { fin(null); }, 15000);
   });
+}
+// Dosyła na serwer podpisy zapisane tylko na tym telefonie (autor), żeby biuro i inne urządzenia też je miały w PDF.
+// Sprawdza, co serwer już ma; brakujące wysyła osobnym żądaniem (bez dublowania protokołu) i potwierdza odczytem.
+var _sigSyncBusy = false;
+async function sigSynchronizuj() {
+  if (_sigSyncBusy) return; const url = localStorage.getItem('serverUrl'); if (!url || navigator.onLine === false) return;
+  _sigSyncBusy = true;
+  try {
+    const lista = (protokoly || []).filter(function(p) { return p && p.uid && (p.podpisSerwisanta || p.podpisKlienta) && !p._podpisSerwer && !p._niepotw; }).slice(0, 6);
+    let zmiana = false;
+    for (const p of lista) {
+      const r = await sigPobierz(p.uid); if (!r) continue;          // serwer nie odpowiedział: spróbujemy przy następnym razie
+      const brakS = !!p.podpisSerwisanta && !r.s, brakK = !!p.podpisKlienta && !r.k;
+      let ok = !brakS && !brakK;
+      if (!ok) {
+        try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'podpisyZapisz', uid: p.uid, typ: p.typ, obiekt: p.obiekt, data: p.data, serwisant: p.serwisant, przedstawiciel: p.przedstawiciel, podpisSerwisanta: p.podpisSerwisanta || '', podpisKlienta: p.podpisKlienta || '' }) }); } catch(e) { continue; }
+        await new Promise(function(res) { setTimeout(res, 1500); });
+        const r2 = await sigPobierz(p.uid);
+        ok = !!r2 && (!brakS || !!r2.s) && (!brakK || !!r2.k);
+      }
+      if (ok) { p._podpisSerwer = 1; zmiana = true; }
+    }
+    if (zmiana) { try { localStorage.setItem(SK, JSON.stringify(protokoly)); } catch(e) {} }
+  } catch(e) { console.warn('sigSynchronizuj', e); }
+  _sigSyncBusy = false;
+}
+window.addEventListener('load', function() { setTimeout(sigSynchronizuj, 7000); });
+window.addEventListener('online', function() { setTimeout(sigSynchronizuj, 2000); });
+// Diagnoza: gdzie jest podpis tego protokołu (telefon / serwer)
+async function sigDiagnoza(p) {
+  p = p || window._currentDetailProto; if (!p) return;
+  const lok = (function() { try { return (protokoly || []).find(function(x) { return (p.uid && x.uid === p.uid) || String(x.id) === String(p.id); }); } catch(e) { return null; } })();
+  const kb = function(v) { return v ? Math.round(String(v).length / 1024) + ' KB' : 'brak'; };
+  let ls = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls += (k.length + (localStorage.getItem(k) || '').length); } } catch(e) {}
+  toast('🔍 Sprawdzam serwer…');
+  const r = p.uid ? await sigPobierz(p.uid) : null;
+  const t = ['DIAGNOZA PODPISÓW', 'Obiekt: ' + (p.obiekt || '-') + ' · ' + (p.data || ''), 'uid: ' + (p.uid || 'BRAK (stary protokół bez identyfikatora)'),
+    'W TYM TELEFONIE — serwisant: ' + kb(lok && lok.podpisSerwisanta) + ', zleceniodawca: ' + kb(lok && lok.podpisKlienta) + (lok ? '' : ' (brak lokalnej kopii protokołu)') + (lok && lok._podpisSerwer ? ' · potwierdzone na serwerze' : ''),
+    'NA SERWERZE — ' + (r ? ('serwisant: ' + kb(r.s) + ', zleceniodawca: ' + kb(r.k) + (r.blad ? ' · BŁĄD SERWERA: ' + r.blad : '')) : 'serwer nie odpowiedział / brak uid'),
+    'Pamięć telefonu zajęta: ~' + Math.round(ls * 2 / 1024) + ' KB z ok. 5000 KB',
+    'Build: ' + (document.title || '') + ' · ' + (localStorage.getItem('serverUrl') || '').slice(-18)].join('\n');
+  try { console.log(t); } catch(e) {}
+  alert(t);
 }
 // rysuje podpis w PDF: wyśrodkowany w [cx±maxW/2], dolną krawędzią na yBottom
 function sigPdf(doc, data, cx, yBottom, maxW, maxH, left) {
