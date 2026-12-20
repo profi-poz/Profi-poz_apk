@@ -823,7 +823,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 178</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 179</div>
       </div>
       <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
       <div id="lokPanel" style="display:none;margin-bottom:10px">
@@ -879,6 +879,12 @@ Content-Type: application/json
         <div class="card-hd">📁 Katalogi obiektów</div>
         <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:10px">Grupowanie obiektów w katalogi („foldery”) w osobnym narzędziu. Katalog <b>nie zmienia</b> nazw ani żadnych danych obiektów. Dostęp do zmian ma administrator; innym profilom możesz nadać czasową zgodę w karcie profili powyżej.</div>
         <a href="katalogi.html" class="btn btn-red" style="display:block;text-align:center;text-decoration:none">📁 Otwórz narzędzie katalogów</a>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">🏷️ Kody QR obiektów (zgłoszenia awarii)</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:10px">Naklejki z kodem QR do zgłaszania awarii: wybierz obiekt (nowy lub z uszkodzoną naklejką), uzupełnij nazwę i adres oficjalny, wydrukuj etykiety (9 na A4) lub pobierz PNG.</div>
+        <a href="qr.html" class="btn btn-red" style="display:block;text-align:center;text-decoration:none">🏷️ Otwórz generator kodów QR</a>
       </div>
 
       <div class="card">
@@ -2179,9 +2185,10 @@ function _pdfTabela(p) {
 
   setF('bold', 9); txt('Obiekt:', M, y);
   setF('normal', 9.5);
-  const obL = doc.splitTextToSize(pl(String(p.obiekt || '').replace(/\s+/g, ' ')), 140);
+  const _of = ofDane(p);
+  const obL = doc.splitTextToSize(pl(String(_of.nazwa || '').replace(/\s+/g, ' ')), 140);
   doc.text(obL, M + 22, y); y += obL.length * 4.6;
-  const adr = (p.adres || p.lokalizacjaCentral || '').trim();
+  const adr = (_of.adres || p.adres || p.lokalizacjaCentral || '').trim();
   if (adr && adr !== '-') {
     setF('bold', 9); txt('Adres:', M, y);
     setF('normal', 9.5); const aL = doc.splitTextToSize(pl(adr), 140); doc.text(aL, M + 22, y); y += aL.length * 4.6;
@@ -4887,6 +4894,63 @@ function hideAC() {
   if (list) list.style.display = 'none';
 }
 
+// ── nazwa / adres OFICJALNY obiektu (kol. K/L w _OBIEKTY) — tylko na wydrukach PDF; w protokole zostaje nazwa robocza (to klucz do Biura/Panelu) ──
+function ofDane(p) {
+  const n = String((p && p.obiekt) || '').trim().toLowerCase();
+  let nazwa = '', adres = '';
+  if (n) {
+    const typ = String((p && p.typ) || '').toUpperCase();
+    const pas = (_obiektyCache || []).filter(o => o && String(o.obiekt || '').trim().toLowerCase() === n && (o.nazwaOf || o.adresOf));
+    const o = pas.find(x => String(x.typ || '').toUpperCase() === typ) || pas[0];
+    if (o) { nazwa = String(o.nazwaOf || '').trim(); adres = String(o.adresOf || '').trim(); }
+  }
+  return { nazwa: nazwa || String((p && p.obiekt) || ''), adres: adres, jest: !!(nazwa || adres) };
+}
+
+// ── okienko „Nowy obiekt” — uzupełnienie danych oficjalnych (zapis do K/L w _OBIEKTY) ──
+function nowyObiektOkno(nazwaRob, lokalizacja) {
+  if (document.getElementById('nowyObiektModal')) return;
+  const m = document.createElement('div');
+  m.id = 'nowyObiektModal'; m.className = 'modal-overlay';
+  m.style.cssText = 'display:flex;align-items:center;justify-content:center;z-index:400';
+  const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  m.innerHTML = '<div class="modal" style="max-width:420px;width:92%">'
+    + '<div class="modal-hd"><span style="font-family:\'Barlow Condensed\',sans-serif;font-size:20px;font-weight:800">🆕 Nowy obiekt! Uzupełnij dane:</span></div>'
+    + '<div style="padding:4px 2px 10px;font-size:12px;color:var(--muted);line-height:1.5">Robocza nazwa: <b>' + esc(nazwaRob) + '</b><br>Dane oficjalne trafią na wydruk PDF i na naklejki z kodem QR.</div>'
+    + '<label style="font-size:12px;font-weight:700">Nazwa oficjalna</label>'
+    + '<input id="noNazwa" type="text" style="width:100%;margin:4px 0 10px;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box">'
+    + '<label style="font-size:12px;font-weight:700">Adres oficjalny</label>'
+    + '<textarea id="noAdres" rows="2" style="width:100%;margin:4px 0 12px;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box"></textarea>'
+    + '<button class="btn btn-ghost" style="margin-bottom:8px" onclick="nowyObiektUzupelnij()">📋 Uzupełnij z obiekt/lokalizacja</button>'
+    + '<button class="btn btn-red" onclick="nowyObiektOK()">OK</button>'
+    + '<button class="btn btn-ghost" style="margin-top:8px;font-size:12px" onclick="nowyObiektZamknij()">Później</button>'
+    + '</div>';
+  m._rob = nazwaRob; m._lok = lokalizacja || '';
+  document.body.appendChild(m);
+}
+function nowyObiektUzupelnij() {
+  const m = document.getElementById('nowyObiektModal'); if (!m) return;
+  document.getElementById('noNazwa').value = m._rob || '';
+  const a = document.getElementById('noAdres'); if (!a.value.trim()) a.value = m._lok || '';
+}
+function nowyObiektZamknij() { const m = document.getElementById('nowyObiektModal'); if (m) m.remove(); }
+function nowyObiektOK() {
+  const m = document.getElementById('nowyObiektModal'); if (!m) return;
+  const nz = document.getElementById('noNazwa').value.trim(), ad = document.getElementById('noAdres').value.trim();
+  const rob = m._rob; m.remove();
+  if (!nz && !ad) return;
+  const key = String(rob || '').trim().toLowerCase();
+  (_obiektyCache || []).forEach(o => { if (o && String(o.obiekt || '').trim().toLowerCase() === key) { if (nz) o.nazwaOf = nz; if (ad) o.adresOf = ad; } });
+  try { localStorage.setItem('profipoz_obiekty', JSON.stringify(_obiektyCache)); } catch (e) {}
+  const url = localStorage.getItem('serverUrl'); if (!url) { toast('⚠️ Brak adresu serwera — dane tylko w telefonie', 1); return; }
+  const cbName = 'cb_saveof_' + Date.now();
+  window[cbName] = function() { delete window[cbName]; };
+  const sc = document.createElement('script');
+  sc.src = url + '?saveObiekt=' + encodeURIComponent(JSON.stringify({ obiekt: rob, nazwaOf: nz, adresOf: ad })) + '&callback=' + cbName;
+  document.body.appendChild(sc);
+  toast('✅ Dane oficjalne obiektu zapisane', 0);
+}
+
 function loadObiekty() {
   const url = localStorage.getItem('serverUrl');
   if (!url) return;
@@ -4907,7 +4971,9 @@ function loadObiekty() {
 }
 
 // Gdy użytkownik wypełnia formularz i wychodzi – zapisz obiekt do bazy (jeśli nowy)
+var _nowyObiekt = null;
 function maybeSaveObiektToServer(d) {
+  _nowyObiekt = null;
   if (!d.obiekt) return;
   const url = localStorage.getItem('serverUrl');
   if (!url) return;
@@ -4947,6 +5013,7 @@ function maybeSaveObiektToServer(d) {
       iloscCentral: d.iloscCentral || '',
       lokalizacja: d.lokalizacjaCentral || ''
     });
+    _nowyObiekt = { nazwa: d.obiekt, lok: d.lokalizacjaCentral || d.adres || '' };
   }
   localStorage.setItem('profipoz_obiekty', JSON.stringify(_obiektyCache));
 
@@ -4956,6 +5023,7 @@ function maybeSaveObiektToServer(d) {
   const script = document.createElement('script');
   script.src = url + '?saveObiekt=' + encodeURIComponent(JSON.stringify(obj)) + '&callback=' + cbName;
   document.body.appendChild(script);
+  if (_nowyObiekt) { const _n = _nowyObiekt; _nowyObiekt = null; setTimeout(function() { nowyObiektOkno(_n.nazwa, _n.lok); }, 400); }
 }
 
 
@@ -7675,7 +7743,8 @@ function _doGeneratePDF(p) {
   var dataNastepna = p._dataNastepnaPDF || p.dataNastepna || '-';
 
   var ty = by + 10;
-  ty = titleRow('Obiekt', p.obiekt, ty);
+  var _ofP = ofDane(p);
+  ty = titleRow('Obiekt', _ofP.nazwa.length > 85 ? _ofP.nazwa.slice(0, 82) + '...' : _ofP.nazwa, ty);
   if (p.typ !== 'DSG') {
     var titleRodzaj = isAwaryjnyPDF ? 'Serwisowy' : (p.rodzaj ? p.rodzaj.charAt(0).toUpperCase() + p.rodzaj.slice(1) : '');
     ty = titleRow('Rodzaj przegladu', titleRodzaj, ty);
@@ -7713,7 +7782,8 @@ function _doGeneratePDF(p) {
 
   // I. Informacje ogolne
   sectionHead('I. INFORMACJE OGOLNE');
-  row('Obiekt', p.obiekt);
+  row('Obiekt', _ofP.nazwa);
+  if (_ofP.adres) row('Adres', _ofP.adres);
   if (p.typ !== 'DSG') {
     var rodzajRaw = p.rodzaj || '';
     var rodzajLabel = isAwaryjnyPDF 
