@@ -396,6 +396,8 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
       <div class="page-hd">
         <h1>📋 Nowy protokół</h1>
         <div style="display:flex;gap:6px;align-items:center">
+          <button onclick="qrSkanOtworz()" title="Skanuj QR obiektu" aria-label="Skanuj QR obiektu" style="width:34px;height:30px;display:flex;align-items:center;justify-content:center;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);cursor:pointer;padding:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h3M21 17v4"/></svg></button>
+          <button onclick="qrDoUzupOtworz()" title="Protokoły do uzupełnienia" aria-label="Protokoły do uzupełnienia" style="position:relative;width:34px;height:30px;display:flex;align-items:center;justify-content:center;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);cursor:pointer;padding:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="qrDoUzupBadge" style="display:none;position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:#e8360a;color:#fff;font-size:10px;font-weight:800;line-height:16px;text-align:center;padding:0 3px"></span></button>
           <button onclick="wczytajSzkic()" style="font-size:11px;padding:5px 10px;background:var(--surface2);
             border:1px solid var(--border);border-radius:8px;color:var(--muted);cursor:pointer">
             📂 Wczytaj szkic
@@ -823,7 +825,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 179</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 180</div>
       </div>
       <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
       <div id="lokPanel" style="display:none;margin-bottom:10px">
@@ -9609,6 +9611,122 @@ function sigPdf(doc, data, cx, yBottom, maxW, maxH, left) {
     doc.addImage(data, 'PNG', left ? cx : cx - w / 2, yBottom - h, w, h);
   } catch(e) { console.warn('podpis w PDF:', e); }
 }
+</script>
+
+<script>
+// ===== build 180: skaner QR obiektu + "Napisz teraz / Napisz później" =====
+(function(){
+  var KEY='profipoz_doUzup', stream=null, raf=0, det=null, lastKod='', lastT=0;
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function lista(){ try{ return JSON.parse(localStorage.getItem(KEY)||'[]')||[]; }catch(e){ return []; } }
+  function zapisz(l){ try{ localStorage.setItem(KEY,JSON.stringify(l)); }catch(e){ if(window.toast) toast('Brak miejsca w pamięci telefonu',1); } badge(); }
+  function badge(){ var b=document.getElementById('qrDoUzupBadge'); if(!b) return; var n=lista().length; b.textContent=n; b.style.display=n?'block':'none'; }
+  function parseKod(t){ t=String(t||''); var m=t.match(/[?&]kod=([A-Za-z0-9_-]+)/i)||t.match(/\b(OBJ-\d+)\b/i); return m?m[1].toUpperCase():''; }
+  function znajdz(kod){ return (window._obiektyCache||_obiektyCache||[]).filter(function(o){ return o && String(o.kod||'').trim().toUpperCase()===kod; })[0]||null; }
+  function stopCam(){ if(raf) cancelAnimationFrame(raf); raf=0; if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream=null; } }
+  function zamknij(){ stopCam(); var m=document.getElementById('qrSkanModal'); if(m) m.remove(); }
+  // wypełnienie formularza danymi obiektu (jak wybór z podpowiedzi + typ instalacji z kodu)
+  function wypelnij(o){
+    var g=function(id){ return document.getElementById(id); };
+    var sel=g('typInstalacji');
+    if(sel && o.typ && Array.prototype.some.call(sel.options,function(x){ return x.value.toUpperCase()===String(o.typ).toUpperCase(); })){
+      var v=Array.prototype.filter.call(sel.options,function(x){ return x.value.toUpperCase()===String(o.typ).toUpperCase(); })[0].value;
+      if(sel.value!==v){ sel.value=v; try{ updateChecklist(); }catch(e){} }
+    }
+    if(g('obiekt')){ g('obiekt').value=o.obiekt; g('obiekt').style.height='auto'; g('obiekt').style.height=(g('obiekt').scrollHeight+2)+'px'; }
+    if(o.modelCentrali && g('modelCentrali')) g('modelCentrali').value=o.modelCentrali;
+    if(o.iloscCentral && g('iloscCentral')) g('iloscCentral').value=o.iloscCentral;
+    if(o.lokalizacja && g('lokalizacjaCentral')) g('lokalizacjaCentral').value=o.lokalizacja;
+    try{ if(isTabTyp(tabTyp()) && o.lokalizacja){ var a=g('tabAdres'); if(a && !a.value) a.value=o.lokalizacja; } }catch(e){}
+    try{ tabObiektZmieniony(); }catch(e){}
+    try{ if(typeof showScreen==='function') showScreen('nowy'); }catch(e){}
+  }
+  function wynik(o,kod){
+    stopCam();
+    var m=document.getElementById('qrSkanModal'); if(!m) return;
+    var nm=(o.nazwaOf||o.obiekt), ad=(o.adresOf||o.adres||o.lokalizacja||'');
+    m.querySelector('.qs-box').innerHTML=
+      '<div style="font:800 20px \'Barlow Condensed\',sans-serif;margin-bottom:4px">✅ '+esc(kod)+'</div>'
+      +'<div style="font-size:15px;font-weight:700">'+esc(nm)+'</div>'
+      +(o.nazwaOf&&o.nazwaOf!==o.obiekt?'<div style="font-size:12px;color:var(--muted)">w protokołach: '+esc(o.obiekt)+'</div>':'')
+      +(ad?'<div style="font-size:13px;color:var(--muted);margin-top:2px">'+esc(ad)+'</div>':'')
+      +(o.typ?'<div style="margin-top:6px"><span style="background:#e8360a;color:#fff;border-radius:4px;padding:2px 7px;font-size:11px;font-weight:700">'+esc(o.typ)+'</span></div>':'')
+      +'<button class="btn btn-red" id="qsTeraz" style="margin-top:14px">✍️ Napisz teraz</button>'
+      +'<button class="btn btn-ghost" id="qsPozniej" style="margin-top:8px">🕓 Napisz później</button>'
+      +'<button class="btn btn-ghost" id="qsZnow" style="margin-top:8px;font-size:12px">📷 Skanuj kolejny</button>';
+    document.getElementById('qsTeraz').onclick=function(){ zamknij(); wypelnij(o); if(window.toast) toast('📋 Dane obiektu uzupełnione',0); };
+    document.getElementById('qsPozniej').onclick=function(){
+      var l=lista(); if(!l.some(function(x){ return x.kod===kod; })) l.push({kod:kod,obiekt:o.obiekt,typ:o.typ||'',ts:Date.now()});
+      zapisz(l); zamknij(); if(window.toast) toast('🕓 Dodano do „Protokoły do uzupełnienia"',0);
+    };
+    document.getElementById('qsZnow').onclick=function(){ zamknij(); window.qrSkanOtworz(); };
+  }
+  function obsluz(kod){
+    kod=parseKod(kod); if(!kod) return false;
+    var o=znajdz(kod);
+    if(!o){ if(window.toast) toast('Nie znaleziono obiektu '+kod+' — odśwież listę obiektów',1); return false; }
+    wynik(o,kod); return true;
+  }
+  function petla(video){
+    if(!det||!document.getElementById('qrSkanModal')) return;
+    det.detect(video).then(function(r){
+      if(r&&r.length){ var t=r[0].rawValue; var k=parseKod(t); var now=Date.now();
+        if(k && !(k===lastKod && now-lastT<2500)){ lastKod=k; lastT=now; if(obsluz(t)) return; } }
+      raf=requestAnimationFrame(function(){ petla(video); });
+    }).catch(function(){ raf=requestAnimationFrame(function(){ petla(video); }); });
+  }
+  window.qrSkanOtworz=function(){
+    zamknij();
+    var m=document.createElement('div'); m.id='qrSkanModal'; m.className='modal-overlay';
+    m.style.cssText='display:flex;align-items:center;justify-content:center;z-index:450';
+    m.innerHTML='<div class="modal" style="max-width:420px;width:94%"><div class="modal-hd"><span style="font-family:\'Barlow Condensed\',sans-serif;font-size:20px;font-weight:800">📷 Skanuj QR obiektu</span>'
+      +'<button onclick="qrSkanZamknij()" style="background:none;border:none;color:var(--text);font-size:22px;cursor:pointer">✕</button></div>'
+      +'<div class="qs-box"><video id="qsVideo" playsinline muted style="width:100%;border-radius:10px;background:#000;min-height:220px;max-height:46vh;object-fit:cover"></video>'
+      +'<div id="qsInfo" style="font-size:12px;color:var(--muted);margin:8px 0">Skieruj aparat na naklejkę z kodem QR obiektu.</div>'
+      +'<div style="display:flex;gap:6px"><input id="qsRecznie" type="text" placeholder="…lub wpisz kod, np. OBJ-016" style="flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box">'
+      +'<button class="btn btn-ghost" style="margin:0;width:auto;padding:0 14px" onclick="qrSkanReczny()">OK</button></div></div></div>';
+    document.body.appendChild(m);
+    var inf=document.getElementById('qsInfo');
+    if(!('BarcodeDetector' in window)){ inf.textContent='Ta przeglądarka nie czyta QR w apce — wpisz kod ręcznie (OBJ-xxx z naklejki).'; document.getElementById('qsVideo').style.display='none'; return; }
+    try{ det=new BarcodeDetector({formats:['qr_code']}); }catch(e){ det=null; }
+    if(!det||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ inf.textContent='Brak dostępu do aparatu — wpisz kod ręcznie.'; return; }
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(function(s){
+      if(!document.getElementById('qrSkanModal')){ s.getTracks().forEach(function(t){ t.stop(); }); return; }
+      stream=s; var v=document.getElementById('qsVideo'); v.srcObject=s; v.play().then(function(){ petla(v); }).catch(function(){});
+    }).catch(function(){ inf.textContent='Brak zgody na aparat — zezwól w ustawieniach przeglądarki albo wpisz kod ręcznie.'; document.getElementById('qsVideo').style.display='none'; });
+  };
+  window.qrSkanZamknij=zamknij;
+  window.qrSkanReczny=function(){ var v=(document.getElementById('qsRecznie')||{}).value; var k=parseKod(v)||(/^\d+$/.test(String(v||'').trim())?'OBJ-'+('000'+String(v).trim()).slice(-3):''); if(!k||!obsluz(k)){ if(!k && window.toast) toast('Wpisz kod w formacie OBJ-123',1); } };
+  // lista „Protokoły do uzupełnienia”
+  function dtp(ts){ try{ return new Date(ts).toLocaleDateString('pl')+' '+new Date(ts).toLocaleTimeString('pl',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
+  window.qrDoUzupOtworz=function(){
+    var old=document.getElementById('qrDoUzupModal'); if(old) old.remove();
+    var l=lista();
+    var m=document.createElement('div'); m.id='qrDoUzupModal'; m.className='modal-overlay';
+    m.style.cssText='display:flex;align-items:center;justify-content:center;z-index:450';
+    m.onclick=function(e){ if(e.target===m) m.remove(); };
+    var rows=l.length?l.map(function(x,i){ return '<div style="display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)">'
+      +'<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px">'+esc(x.obiekt)+'</div><div style="font-size:11px;color:var(--muted)">'+esc(x.kod)+(x.typ?' · '+esc(x.typ):'')+' · '+esc(dtp(x.ts))+'</div></div>'
+      +'<button class="btn btn-red" style="margin:0;width:auto;padding:8px 12px;font-size:13px" onclick="qrDoUzupPisz('+i+')">Napisz</button>'
+      +'<button class="btn btn-ghost" style="margin:0;width:auto;padding:8px 10px;font-size:13px" onclick="qrDoUzupUsun('+i+')">✕</button></div>'; }).join('')
+      :'<div style="padding:18px 0;color:var(--muted);font-size:14px;text-align:center">Brak. Zeskanuj QR obiektu i wybierz „Napisz później".</div>';
+    m.innerHTML='<div class="modal" style="max-width:440px;width:94%;max-height:80vh;overflow:auto"><div class="modal-hd"><span style="font-family:\'Barlow Condensed\',sans-serif;font-size:20px;font-weight:800">🕓 Protokoły do uzupełnienia ('+l.length+')</span>'
+      +'<button onclick="document.getElementById(\'qrDoUzupModal\').remove()" style="background:none;border:none;color:var(--text);font-size:22px;cursor:pointer">✕</button></div>'+rows
+      +'<button class="btn btn-ghost" style="margin-top:12px" onclick="document.getElementById(\'qrDoUzupModal\').remove();qrSkanOtworz()">📷 Skanuj kolejny obiekt</button></div>';
+    document.body.appendChild(m);
+  };
+  window.qrDoUzupPisz=function(i){
+    var l=lista(), x=l[i]; if(!x) return;
+    var o=znajdz(x.kod) || (window._obiektyCache||_obiektyCache||[]).filter(function(q){ return q.obiekt===x.obiekt; })[0];
+    if(!o){ if(window.toast) toast('Nie znaleziono obiektu — odśwież listę obiektów',1); return; }
+    l.splice(i,1); zapisz(l);
+    var m=document.getElementById('qrDoUzupModal'); if(m) m.remove();
+    wypelnij(o); if(window.toast) toast('📋 Dane obiektu uzupełnione',0);
+  };
+  window.qrDoUzupUsun=function(i){ var l=lista(); l.splice(i,1); zapisz(l); window.qrDoUzupOtworz(); };
+  document.addEventListener('visibilitychange',function(){ if(document.hidden) stopCam(); });
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',badge); else badge();
+})();
 </script>
 </body>
 </html>
