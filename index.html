@@ -825,7 +825,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 180</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 181</div>
       </div>
       <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
       <div id="lokPanel" style="display:none;margin-bottom:10px">
@@ -9727,6 +9727,260 @@ function sigPdf(doc, data, cx, yBottom, maxW, maxH, left) {
   document.addEventListener('visibilitychange',function(){ if(document.hidden) stopCam(); });
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',badge); else badge();
 })();
+</script>
+<script>
+// ===== build 181: eksport protokołu do Excela — wszystkie dane, szerokie zawijane kolumny, nagłówki sekcji =====
+(function(){
+  var W=[5,32,30,18,12,12,12,12,30];           // szerokości kolumn A..I (znaki)
+  var LAST=W.length;
+  var _old=window.exportOne;
+
+  function colL(i){ return String.fromCharCode(65+i); }
+  function esc(s){ return String(s==null?'':s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function txt(v){ if(v==null) return ''; var s=String(v).trim(); return s; }
+  function dash(v){ var s=txt(v); return (s===''||s==='-'||s==='—')?'-':s; }
+
+  // ── CRC32 + zip (bez kompresji) ──
+  var CT=null;
+  function crc32(b){ if(!CT){ CT=[]; for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); CT[n]=c>>>0; } }
+    var c2=0xFFFFFFFF; for(var i=0;i<b.length;i++) c2=CT[(c2^b[i])&255]^(c2>>>8); return (c2^0xFFFFFFFF)>>>0; }
+  function zip(files){
+    var enc=new TextEncoder(), parts=[], cd=[], off=0;
+    function u16(v){ return [v&255,(v>>>8)&255]; } function u32(v){ return [v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255]; }
+    files.forEach(function(f){
+      var nm=enc.encode(f.name), d=enc.encode(f.data), cr=crc32(d);
+      var lh=[].concat([0x50,0x4B,3,4],u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(cr),u32(d.length),u32(d.length),u16(nm.length),u16(0));
+      parts.push(new Uint8Array(lh),nm,d);
+      cd.push({nm:nm,cr:cr,len:d.length,off:off});
+      off+=lh.length+nm.length+d.length;
+    });
+    var cdStart=off, cdLen=0;
+    cd.forEach(function(e){
+      var h=[].concat([0x50,0x4B,1,2],u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(e.cr),u32(e.len),u32(e.len),u16(e.nm.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(e.off));
+      parts.push(new Uint8Array(h),e.nm); cdLen+=h.length+e.nm.length;
+    });
+    parts.push(new Uint8Array([].concat([0x50,0x4B,5,6],u16(0),u16(0),u16(cd.length),u16(cd.length),u32(cdLen),u32(cdStart),u16(0))));
+    var tot=0; parts.forEach(function(p){ tot+=p.length; }); var out=new Uint8Array(tot), o=0; parts.forEach(function(p){ out.set(p,o); o+=p.length; }); return out;
+  }
+
+  // ── style (indeksy cellXfs) ──
+  var S={def:0,title:1,sub:2,sect:3,lab:4,val:5,th:6,td:7,tdc:8,ok:9,bad:10,warn:11,note:12};
+  var STYLES='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+   +'<fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+   +'<font><i/><sz val="10"/><color rgb="FF666666"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF1F3864"/><name val="Calibri"/></font></fonts>'
+   +'<fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFE8360A"/></patternFill></fill>'   // 2 tytuł
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FF37474F"/></patternFill></fill>'   // 3 sekcja
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/></patternFill></fill>'   // 4 etykieta
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/></patternFill></fill>'   // 5 nagłówek tabeli
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/></patternFill></fill>'   // 6 ok
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/></patternFill></fill>'   // 7 błąd
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFFFEB9C"/></patternFill></fill></fills>'; // 8 uwaga
+  var B='<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border>';
+  STYLES+='<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'+B+'</borders>'
+   +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13">'
+   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+   +'<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1" indent="1"/></xf>'
+   +'<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>'
+   +'<xf numFmtId="0" fontId="4" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>'
+   +'<xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="5" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="1" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="1" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="1" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1" indent="1"/></xf>'
+   +'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+  // ── budowniczy arkusza ──
+  function Sheet(){ this.rows=[]; this.merges=[]; }
+  Sheet.prototype.row=function(cells,height){ this.rows.push({cells:cells,h:height}); return this.rows.length; };
+  function lines(s,w){ var n=0; String(s==null?'':s).split(/\r?\n/).forEach(function(l){ n+=Math.max(1,Math.ceil(l.length*1.08/Math.max(1,w))); }); return n; }
+  Sheet.prototype.title=function(t){ this.merges.push('A'+(this.rows.length+1)+':'+colL(LAST-1)+(this.rows.length+1)); this.row([{c:0,v:t,s:S.title}],30); };
+  Sheet.prototype.sub=function(t){ this.merges.push('A'+(this.rows.length+1)+':'+colL(LAST-1)+(this.rows.length+1)); this.row([{c:0,v:t,s:S.sub}],18); };
+  Sheet.prototype.gap=function(){ this.row([],8); };
+  Sheet.prototype.sect=function(t){ var r=this.rows.length+1; this.merges.push('A'+r+':'+colL(LAST-1)+r); this.row([{c:0,v:t,s:S.sect}],21); };
+  Sheet.prototype.kv=function(label,val,opt){
+    opt=opt||{}; var r=this.rows.length+1, v=(opt.raw?txt(val):dash(val));
+    this.merges.push('A'+r+':B'+r); this.merges.push('C'+r+':'+colL(LAST-1)+r);
+    var wv=0; for(var i=2;i<LAST;i++) wv+=W[i];
+    var n=Math.max(lines(label,W[0]+W[1]),lines(v,wv));
+    var cells=[{c:0,v:label,s:S.lab},{c:1,v:'',s:S.lab},{c:2,v:v,s:opt.s||S.val}]; for(var j=3;j<LAST;j++) cells.push({c:j,v:'',s:opt.s||S.val});
+    this.row(cells,Math.max(18,n*15+4));
+  };
+  // dwie pary etykieta/wartość w jednym wierszu
+  Sheet.prototype.kv2=function(l1,v1,l2,v2){
+    var r=this.rows.length+1; this.merges.push('A'+r+':B'+r); this.merges.push('C'+r+':D'+r); this.merges.push('E'+r+':G'+r); this.merges.push('H'+r+':I'+r);
+    var n=Math.max(lines(l1,W[0]+W[1]),lines(dash(v1),W[2]+W[3]),lines(l2,W[4]+W[5]+W[6]),lines(dash(v2),W[7]+W[8]));
+    this.row([{c:0,v:l1,s:S.lab},{c:1,v:'',s:S.lab},{c:2,v:dash(v1),s:S.val},{c:3,v:'',s:S.val},{c:4,v:l2,s:S.lab},{c:5,v:'',s:S.lab},{c:6,v:'',s:S.lab},{c:7,v:dash(v2),s:S.val},{c:8,v:'',s:S.val}],Math.max(18,n*15+4));
+  };
+  // tabela: spec = [{c:kolumna,w:szer. (do wysokości; przy scaleniu suma),to:ostatnia kolumna scalenia}]
+  Sheet.prototype.th=function(spec){ var cells=[],self=this,r=this.rows.length+1,n=1;
+    spec.forEach(function(sp){ cells.push({c:sp.c,v:sp.t,s:S.th}); var to=sp.to||sp.c; for(var k=sp.c+1;k<=to;k++) cells.push({c:k,v:'',s:S.th}); if(to>sp.c) self.merges.push(colL(sp.c)+r+':'+colL(to)+r); var w=0; for(var q=sp.c;q<=to;q++) w+=W[q]; n=Math.max(n,lines(sp.t,w)); });
+    this.row(cells,Math.max(20,n*15+4)); };
+  Sheet.prototype.td=function(spec){ var cells=[],self=this,r=this.rows.length+1,n=1;
+    spec.forEach(function(sp){ cells.push({c:sp.c,v:sp.v,s:sp.s||S.td}); var to=sp.to||sp.c; for(var k=sp.c+1;k<=to;k++) cells.push({c:k,v:'',s:sp.s||S.td}); if(to>sp.c) self.merges.push(colL(sp.c)+r+':'+colL(to)+r); var w=0; for(var q=sp.c;q<=to;q++) w+=W[q]; n=Math.max(n,lines(sp.v,w)); });
+    this.row(cells,Math.max(18,n*15+4)); };
+  Sheet.prototype.xml=function(){
+    var out='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
+      +'<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>';
+    W.forEach(function(w,i){ out+='<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'; });
+    out+='</cols><sheetData>';
+    this.rows.forEach(function(r,ri){
+      out+='<row r="'+(ri+1)+'"'+(r.h?' ht="'+r.h+'" customHeight="1"':'')+'>';
+      r.cells.forEach(function(c){
+        var ref=colL(c.c)+(ri+1), v=c.v;
+        if(v===''||v==null) out+='<c r="'+ref+'" s="'+(c.s||0)+'"/>';
+        else if(typeof v==='number') out+='<c r="'+ref+'" s="'+(c.s||0)+'"><v>'+v+'</v></c>';
+        else out+='<c r="'+ref+'" s="'+(c.s||0)+'" t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';
+      }); out+='</row>';
+    });
+    out+='</sheetData>';
+    if(this.merges.length) out+='<mergeCells count="'+this.merges.length+'">'+this.merges.map(function(m){ return '<mergeCell ref="'+m+'"/>'; }).join('')+'</mergeCells>';
+    out+='<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+    return out;
+  };
+
+  // ── słowniki ──
+  var TYPY={SSP:'SSP – System Sygnalizacji Pożarowej',DSO:'DSO – Dźwiękowy System Ostrzegawczy',DSG:'DSG – Detekcja i Sygnalizacja Gazów',SO_EL:'SO – Oddymianie elektryczne',SO_PN:'SO – Oddymianie pneumatyczne',PSP:'PSP – System Powiadamiania Pożarowego',DSP:'DSP – Detekcja i Sygnalizacja Pożaru',SUG:'SUG – Stałe Urządzenia Gaśnicze',GASN:'Gaśnice – przegląd sprzętu',HYDR:'Hydranty – pomiar ciśnień',ODD_EL:'Oddymianie elektryczne (uproszczony)',ODD_PN:'Oddymianie pneumatyczne (uproszczony)',ODD_GR:'Oddymianie grawitacyjne',ODD_ME:'Oddymianie mechaniczne',Inne:'Inne instalacje',awaryjny:'Serwisowy (awaryjny)'};
+  var RODZ={przeglad:'Przegląd',awaryjny:'Serwisowy',odbiorowy:'Odbiorowy',konserwacja:'Konserwacja',kwartalny:'Przegląd kwartalny',polroczny:'Przegląd półroczny',roczny:'Przegląd roczny'};
+  var TYTUL={DSG:'PROTOKÓŁ Z SPRAWDZENIA DZIAŁANIA SYSTEMU DETEKCJI GAZÓW',GASN:'FORMULARZ SERWISOWY PRZEGLĄDU SPRZĘTU PPOŻ',HYDR:'PROTOKÓŁ PRZEGLĄDU HYDRANTÓW WEWNĘTRZNYCH',awaryjny:'PROTOKÓŁ SERWISOWY'};
+
+  function wynikStyl(w){ w=String(w||''); if(/^nie/i.test(w)||/niesprawn|błąd|blad/i.test(w)) return S.bad; if(/uwag/i.test(w)) return S.warn; return w?S.ok:S.val; }
+  function chkTxt(s){ return s==='ok'?'OK':s==='fail'?'BŁĄD':s==='na'?'N/D':'-'; }
+  function chkSt(s){ return s==='ok'?S.ok:s==='fail'?S.bad:S.tdc; }
+  function arr(x){ if(typeof x==='string'){ try{ x=JSON.parse(x); }catch(e){ x=[]; } } return Array.isArray(x)?x:[]; }
+  function dtp(ts){ try{ var d=new Date(ts); return isNaN(d)?'':d.toLocaleString('pl-PL'); }catch(e){ return ''; } }
+
+  function buildSheet(p){
+    var typ=p.typ, tab=(typ==='GASN'||typ==='HYDR'), sh=new Sheet();
+    var of=(typeof ofDane==='function')?ofDane(p):{nazwa:'',adres:'',jest:false};
+    sh.title(TYTUL[typ]||'PROTOKÓŁ PRZEGLĄDU INSTALACJI PRZECIWPOŻAROWEJ');
+    sh.sub('Profi-Poż  |  www.profi-poz.pl'+(p.nr?'  |  Nr protokołu: '+p.nr:''));
+    sh.gap();
+    sh.sect('DANE PROTOKOŁU');
+    sh.kv2('Nr protokołu',p.nr,'Data przeglądu',p.data);
+    sh.kv2('Typ instalacji',TYPY[p.typInstalacji||typ]||TYPY[typ]||typ,'Rodzaj przeglądu',RODZ[p.rodzaj]||p.rodzaj||(typ==='awaryjny'?'Serwisowy':''));
+    sh.kv2('Serwisant',p.serwisant,'Nr uprawnień serwisanta',p.uprawnienia);
+    sh.gap();
+    sh.sect('OBIEKT');
+    sh.kv('Obiekt (nazwa robocza)',p.obiekt);
+    sh.kv('Nazwa oficjalna',of.nazwa&&of.nazwa!==p.obiekt?of.nazwa:(of.jest?of.nazwa:''));
+    sh.kv('Adres oficjalny',of.adres||p.adres||p.lokalizacjaCentral);
+    if(!tab){ sh.kv2('Model centrali',p.modelCentrali,'Ilość central',p.iloscCentral); sh.kv('Lokalizacja centrali',p.lokalizacjaCentral); }
+    sh.gap();
+
+    if(typ==='DSG'){
+      sh.sect('CZYNNOŚCI SPRAWDZAJĄCE — TABELA DETEKTORÓW');
+      sh.th([{c:0,t:'Lp.'},{c:1,t:'Urządzenie'},{c:2,t:'Miejsce instalacji'},{c:3,t:'Wykrywany gaz'},{c:4,t:'Wynik sprawdzenia',to:5}]);
+      var dd=arr(p.dsgDetektory);
+      if(!dd.length) sh.td([{c:0,v:'-',s:S.tdc},{c:1,v:'Brak pozycji',to:5}]);
+      dd.forEach(function(r,i){ sh.td([{c:0,v:r.lp||i+1,s:S.tdc},{c:1,v:r.model||''},{c:2,v:r.lok||''},{c:3,v:r.gaz||''},{c:4,v:r.wynik||'Sprawny',to:5,s:wynikStyl(r.wynik||'Sprawny')}]); });
+      var sp=dd.filter(function(r){ return (r.wynik||'Sprawny')==='Sprawny'; }).length;
+      sh.gap();
+      sh.sect('WYNIK I UWAGI');
+      sh.kv('Stan systemu',dd.length?(sp===dd.length?'System detekcji gazów znajduje się w pełnej sprawności technicznej.':'Część detektorów niesprawna ('+sp+' z '+dd.length+' sprawnych).'):'',{s:dd.length&&sp!==dd.length?S.bad:S.val});
+      sh.kv('Uwagi do sprawdzenia',p.dsgUwagi);
+      sh.kv('Termin następnej kontroli',p.dsgNastepnaKontrola);
+    } else if(tab){
+      var poz=(typeof tabParsePoz==='function')?tabParsePoz(p):arr(p.tabPoz);
+      var fm=(typeof tabFixM==='function')?tabFixM:function(x){return x;};
+      sh.sect(typ==='HYDR'?'HYDRANTY — POMIAR CIŚNIEŃ':'SPRZĘT — GAŚNICE');
+      sh.kv2('Przegląd za okres od',fm(p.tabOd),'do',fm(p.tabDo));
+      sh.gap();
+      if(typ==='HYDR'){
+        sh.th([{c:0,t:'Lp.'},{c:1,t:'Lokalizacja hydrantu'},{c:2,t:'Uwagi'},{c:3,t:'DN'},{c:4,t:'Ciśn. statyczne [bar]',to:5-0},{c:6,t:'Ciśn. dynamiczne [bar]',to:7}]);
+        poz.forEach(function(r,i){ sh.td([{c:0,v:i+1,s:S.tdc},{c:1,v:r.lok||''},{c:2,v:r.uw||''},{c:3,v:r.dn||'',s:S.tdc},{c:4,v:r.ps||'',to:5,s:S.tdc},{c:6,v:r.pd||'',to:7,s:S.tdc}]); });
+      } else {
+        sh.th([{c:0,t:'Lp.'},{c:1,t:'Lokalizacja'},{c:2,t:'Wyposażenie'},{c:3,t:'Producent'},{c:4,t:'Ilość'},{c:5,t:'Spr.'},{c:6,t:'Remont'},{c:7,t:'Stan'},{c:8,t:'Uwagi'}]);
+        poz.forEach(function(r,i){ var st=(typeof tabStanTxt==='function')?tabStanTxt(r.stan):''; sh.td([{c:0,v:i+1,s:S.tdc},{c:1,v:r.lok||''},{c:2,v:r.wyp||''},{c:3,v:r.prod||''},{c:4,v:r.il||'',s:S.tdc},{c:5,v:r.spr?'TAK':'',s:S.tdc},{c:6,v:r.rem||'',s:S.tdc},{c:7,v:st,s:st?S.warn:S.tdc},{c:8,v:r.uw||''}]); });
+      }
+      if(!poz.length) sh.td([{c:0,v:'-',s:S.tdc},{c:1,v:'Brak pozycji',to:8}]);
+      sh.td([{c:0,v:'Razem pozycji: '+poz.length,to:8,s:S.note}]);
+      sh.gap();
+      sh.sect('WYNIK I UWAGI');
+      sh.kv('Wynik przeglądu',p.wynik,{s:wynikStyl(p.wynik)});
+      sh.kv('Uwagi przeglądu',p.tabUwagi);
+      sh.kv('Następny przegląd',fm(p.tabNastepny));
+    } else {
+      if(typ!=='awaryjny' && p.rodzaj!=='awaryjny'){
+        var all=(typeof getCL==='function'&&(getCL()[typ]||getCL().Inne))||(window.CL&&(CL[typ]||CL.Inne))||[];
+        var smap={kwartalny:['all','k'],polroczny:['all','k','p'],roczny:['all','k','p','r'],przeglad:['all','k','p','r'],odbiorowy:['all','serwis'],konserwacja:['all','serwis']};
+        var rk=String(p.rodzaj||'roczny').toLowerCase().replace(/ó/g,'o').replace(/ę/g,'e').replace(/ą/g,'a');
+        var sc=smap[rk]||['all','k','p','r'];
+        var it=all.filter(function(x){ return sc.indexOf(x.scope||'all')>=0; });
+        sh.sect('LISTA KONTROLNA');
+        sh.th([{c:0,t:'Lp.'},{c:1,t:'Punkt kontrolny'},{c:2,t:'Opis',to:7},{c:8,t:'Wynik'}]);
+        it.forEach(function(x,i){ var s=p.checklist&&p.checklist[x.id]; sh.td([{c:0,v:i+1,s:S.tdc},{c:1,v:x.l||''},{c:2,v:x.n||'',to:7},{c:8,v:chkTxt(s),s:chkSt(s)}]); });
+        var cnt={ok:0,fail:0,na:0,brak:0}; it.forEach(function(x){ var s=p.checklist&&p.checklist[x.id]; if(s==='ok')cnt.ok++; else if(s==='fail')cnt.fail++; else if(s==='na')cnt.na++; else cnt.brak++; });
+        sh.td([{c:0,v:'Podsumowanie listy: OK '+cnt.ok+' · BŁĄD '+cnt.fail+' · N/D '+cnt.na+' · niewypełnione '+cnt.brak,to:8,s:S.note}]);
+        sh.gap();
+      }
+      sh.sect('WYNIK I UWAGI');
+      if(typ!=='awaryjny'&&p.rodzaj!=='awaryjny') sh.kv('Wynik przeglądu',p.wynik,{s:wynikStyl(p.wynik)});
+    }
+    // wspólne pola tekstowe
+    sh.kv('Usterki / uszkodzenia',p.usterki||'Brak');
+    sh.kv('Zalecenia do uszkodzeń',p.zalecenia);
+    sh.kv('Nieprawidłowości',p.nieprawidlowosci);
+    sh.kv('Zalecenia do nieprawidłowości',p.zalecenieNieprawidl);
+    sh.kv('Uwagi inwestora / zleceniodawcy',p.uwagiInwestora);
+    sh.kv('Adnotacje do biura',p.adnotacjeBiuro);
+    sh.kv('Info do kolejnego serwisu',p.infoKolejnySerwis);
+    sh.gap();
+    sh.sect('SERWIS, PRZEDSTAWICIEL I PODPISY');
+    sh.kv2('Liczba osób w serwisie',p.serwisOsoby,'Czas serwisu',p.serwisCzas);
+    sh.kv('Dojazd',p.serwisDojazd);
+    sh.kv2('Przedstawiciel obiektu',p.przedstawiciel,'Firma obiektu',p.firmaObiektu);
+    sh.kv('Nr uprawnień przedstawiciela',p.uprawnieniaPrzedst);
+    sh.kv2('Podpis serwisanta',p.podpisSerwisanta?'złożony':'brak','Podpis zleceniodawcy',p.podpisKlienta?'złożony':'brak');
+    var ph=arr(p.photos); sh.kv('Zdjęcia',(p.photos&&(ph.length||p.photosCount||p.liczbaZdjec))?('liczba zdjęć: '+(ph.length||p.photosCount||p.liczbaZdjec)):'brak');
+    if(p.viewUrl) sh.kv('Link do protokołu',p.viewUrl);
+    sh.kv('Data zapisu',p.ts?dtp(p.ts):'');
+    var h=arr(p._historia);
+    if(h.length){
+      sh.gap(); sh.sect('HISTORIA ZMIAN');
+      sh.th([{c:0,t:'Lp.'},{c:1,t:'Kto'},{c:2,t:'Kiedy'},{c:3,t:'Opis zmiany',to:8}]);
+      h.forEach(function(x,i){ sh.td([{c:0,v:i+1,s:S.tdc},{c:1,v:x.kto||''},{c:2,v:x.kiedy||''},{c:3,v:x.opis||'',to:8}]); });
+    }
+    return sh;
+  }
+
+  function buildXlsx(p){
+    var sh=buildSheet(p);
+    var files=[
+      {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+      {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+      {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Protokół" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+      {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+      {name:'xl/styles.xml',data:STYLES},
+      {name:'xl/worksheets/sheet1.xml',data:sh.xml()}
+    ];
+    return zip(files);
+  }
+  window.profiBuildXlsx=buildXlsx;
+
+  window.exportOne=function(id){
+    var p=(window.allProtokoly||[]).find(function(x){ return String(x.id)===String(id); })||(window.protokoly||[]).find(function(x){ return String(x.id)===String(id); })
+        ||(window._panelProtosCache||[]).find(function(x){ return String(x.id)===String(id); });
+    try{ if(!p&&typeof allProtokoly!=='undefined') p=allProtokoly.find(function(x){ return String(x.id)===String(id); })||protokoly.find(function(x){ return String(x.id)===String(id); }); }catch(e){}
+    if(!p){ if(_old) return _old(id); return; }
+    try{
+      var bytes=buildXlsx(p);
+      var nm='Protokol_'+p.typ+'_'+(p.data||'')+'_'+String(p.nr||'x').replace(/[\/\\:*?"<>|]/g,'-')+'.xlsx';
+      var blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nm; document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },4000);
+      if(window.toast) toast('📊 Excel pobrany!');
+      try{ closeModal(); }catch(e){}
+    }catch(e){
+      console.error('xlsx',e); if(_old) return _old(id);
+    }
+  };
+})();
+
 </script>
 </body>
 </html>
