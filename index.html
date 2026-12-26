@@ -825,7 +825,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 182</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 183</div>
       </div>
       <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
       <div id="lokPanel" style="display:none;margin-bottom:10px">
@@ -10002,6 +10002,18 @@ function sigPdf(doc, data, cx, yBottom, maxW, maxH, left) {
 
 
 // ===== build 182: panel zgłoszeń awarii (Biuro → 🚨 Zgłoszenia) =====
+function _zglJp(params,ms){
+  return new Promise(function(resolve){
+    var url=localStorage.getItem('serverUrl')||''; if(!url){ resolve(null); return; }
+    var cb='cb_zgl_'+Date.now()+'_'+Math.floor(Math.random()*1e6), done=false, sc=document.createElement('script'), tm;
+    function fin(v){ if(done) return; done=true; clearTimeout(tm); try{ delete window[cb]; }catch(e){ window[cb]=undefined; } if(sc.parentNode) sc.parentNode.removeChild(sc); resolve(v); }
+    tm=setTimeout(function(){ fin(null); }, ms||15000);
+    window[cb]=function(r){ fin(r||null); }; sc.onerror=function(){ fin(null); };
+    var q=Object.keys(params).map(function(k){ return encodeURIComponent(k)+'='+encodeURIComponent(params[k]); }).join('&');
+    sc.src=url+(url.indexOf('?')<0?'?':'&')+q+'&callback='+cb;
+    document.body.appendChild(sc);
+  });
+}
 var _zglDane = [], _zglFiltr = 'Nowe', _zglOtw = {}, _zglSK = 'pp_zgl_cache_v1';
 var ZGL_STATUSY = ['Nowe','W realizacji','Zamknięte'];
 function zglOtworz(){ biuroPinCheck(function(){ showScreen('zgl'); }); }
@@ -10009,7 +10021,7 @@ function zglLoad(force){
   if(!_zglDane.length){ try{ var c=JSON.parse(localStorage.getItem(_zglSK)||'null'); if(c&&c.length) _zglDane=c; }catch(e){} }
   zglRender();
   var info=document.getElementById('zglInfo'); if(info) info.textContent='Ładowanie z serwera…';
-  jp({getZgloszenia:'1'},15000).then(function(r){
+  _zglJp({getZgloszenia:'1'},15000).then(function(r){
     if(r && r.ok && Array.isArray(r.zgloszenia)){
       _zglDane=r.zgloszenia;
       try{ localStorage.setItem(_zglSK,JSON.stringify(_zglDane)); }catch(e){}
@@ -10077,7 +10089,7 @@ function zglUstaw(ticket,status){
   if(!z) return;
   var stary=z.status; z.status=status; zglRender();
   try{ localStorage.setItem(_zglSK,JSON.stringify(_zglDane)); }catch(e){}
-  jp({updateZgloszenieStatus:encodeURIComponent(JSON.stringify({ticket:ticket,status:status}))},15000).then(function(r){
+  _zglJp({updateZgloszenieStatus:encodeURIComponent(JSON.stringify({ticket:ticket,status:status}))},15000).then(function(r){
     if(r && r.ok){ toast('✅ '+ticket+': '+status); }
     else { z.status=stary; zglRender(); toast('❌ Nie zapisano statusu — spróbuj ponownie',1); }
   });
@@ -10086,7 +10098,7 @@ function zglUstaw(ticket,status){
 (function(){
   function init(){ try{ var c=JSON.parse(localStorage.getItem(_zglSK)||'null'); if(c&&c.length) _zglDane=c; }catch(e){} zglBadge(); }
   var _sb=window.showScreen;
-  window.showScreen=function(name){ var r=_sb.apply(this,arguments); if(name==='biuro'){ init(); jp({getZgloszenia:'1'},12000).then(function(x){ if(x&&x.ok&&Array.isArray(x.zgloszenia)){ _zglDane=x.zgloszenia; try{localStorage.setItem(_zglSK,JSON.stringify(_zglDane));}catch(e){} zglBadge(); } }); } return r; };
+  window.showScreen=function(name){ var r=_sb.apply(this,arguments); if(name==='biuro'){ init(); _zglJp({getZgloszenia:'1'},12000).then(function(x){ if(x&&x.ok&&Array.isArray(x.zgloszenia)){ _zglDane=x.zgloszenia; try{localStorage.setItem(_zglSK,JSON.stringify(_zglDane));}catch(e){} zglBadge(); } }); } return r; };
 })();
 </script>
 </body>
