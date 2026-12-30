@@ -825,7 +825,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 184</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 185</div>
       </div>
       <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
       <div id="lokPanel" style="display:none;margin-bottom:10px">
@@ -4407,9 +4407,21 @@ function panelShowLista(lista) {
   if (_useKat) {
     const nk = (n,t) => (n||'').trim().replace(/\s+/g,' ').toLowerCase() + '|' + (t||'').trim().toUpperCase();
     const stat = {};
-    lista.forEach(function(o){ stat[nk(o.obiekt,o.typ)] = o; });
+    const _nn = n => (n||'').trim().replace(/\s+/g,' ').toLowerCase();
+    const aw = {};   // protokoły serwisowe (typ „awaryjny") — dopisujemy do obiektu o tej samej nazwie, niezależnie od jego typu
+    lista.forEach(function(o){
+      if (String(o.typ||'').toLowerCase() === 'awaryjny') { aw[_nn(o.obiekt)] = o; return; }
+      stat[nk(o.obiekt,o.typ)] = o;
+    });
+    const _awUzyte = {};
     lista = _kat.map(function(o){
-      const st = stat[nk(o.obiekt,o.typ)];
+      let st = stat[nk(o.obiekt,o.typ)];
+      const kn = _nn(o.obiekt), a = aw[kn];
+      if (a && !_awUzyte[kn]) {
+        _awUzyte[kn] = 1;
+        if (st) { st = Object.assign({}, st, { count:(Number(st.count)||0)+(Number(a.count)||0), ostatnia:(String(a.ostatnia||'')>String(st.ostatnia||'')?a.ostatnia:st.ostatnia) }); }
+        else st = Object.assign({}, a);
+      }
       return st ? Object.assign({}, st, { obiekt:o.obiekt, typ:o.typ, katalog:o.katalog })
                 : { obiekt:o.obiekt, typ:o.typ, katalog:o.katalog, count:0, ostatnia:'', wynik:'', status:'GRAY' };
     });
