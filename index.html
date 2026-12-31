@@ -826,7 +826,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 187</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 188</div>
       </div>
       <div class="card" id="cardMojPodpis">
         <div class="card-hd">✍️ Twój podpis</div>
@@ -903,27 +903,6 @@ Content-Type: application/json
         <div class="card-hd">🧩 Przypisywanie protokołów do obiektów</div>
         <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:10px">Biuro i Panel pokazują obiekty z listy <b>_OBIEKTY</b>. Protokoły, których nazwa obiektu nie pasuje do listy, przypiszesz tu do właściwego obiektu (hurtowo, z dziennikiem i cofaniem). Zmienia się tylko nazwa obiektu w wierszu protokołu — stara zostaje w notatce komórki. Ta sama zgoda czasowa co przy katalogach.</div>
         <a href="przypisz.html" class="btn btn-red" style="display:block;text-align:center;text-decoration:none">🧩 Otwórz narzędzie przypisywania</a>
-      </div>
-
-      <div class="card">
-        <div class="card-hd">🔐 Zarządzanie PINami</div>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">Zmień kody PIN dostępu.</p>
-        <div style="margin-bottom:16px">
-          <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:700">🛠️ PIN Admin / Serwer</div>
-          <div style="display:flex;gap:8px">
-            <input type="password" id="pinAdminNowy" placeholder="Nowy PIN (min. 4 cyfry)" inputmode="numeric"
-              style="flex:1;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:15px;padding:10px 12px;outline:none">
-            <button class="btn btn-red" style="margin:0;white-space:nowrap" onclick="zmienPin('admin')">Zmień</button>
-          </div>
-        </div>
-        <div>
-          <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:700">🏢 PIN Biuro</div>
-          <div style="display:flex;gap:8px">
-            <input type="password" id="pinBiuroNowy" placeholder="Nowy PIN (min. 4 cyfry)" inputmode="numeric"
-              style="flex:1;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:15px;padding:10px 12px;outline:none">
-            <button class="btn btn-red" style="margin:0;white-space:nowrap" onclick="zmienPin('biuro')">Zmień</button>
-          </div>
-        </div>
       </div>
 
       <div class="card">
@@ -1465,9 +1444,6 @@ let cs = {};
 window.onload = () => {
   // Wczytaj zapisany motyw
   applyTheme(localStorage.getItem('profipoz_theme') || 'dark');
-
-  // Wczytaj PINy z serwera (w tle)
-  loadPinsFromServer();
 
   const today = new Date().toISOString().split('T')[0];
   document.getElementById('dataPrzegladu').value = today;
@@ -3202,9 +3178,7 @@ async function _weryfikujEdycjaPin() {
   });
 
   // Sprawdź pin admina
-  const adminPin = getAdminPin();
-  const adminHash = await hashPin(adminPin);
-  const isAdmin = pinHash === adminHash || pin === adminPin;
+  const isAdmin = (typeof authCanAdmin === 'function' && authCanAdmin());   // PIN admina usunięty — dostęp daje profil
 
   if (!serwisant && !isAdmin) {
     toast('❌ Nieprawidłowy PIN');
@@ -4242,17 +4216,7 @@ function adminReset() {
   location.reload();
 }
 
-function zmienPin(typ) {
-  const inputId = typ === 'admin' ? 'pinAdminNowy' : 'pinBiuroNowy';
-  const nowy = (document.getElementById(inputId)||{}).value || '';
-  if (nowy.length < 4) { toast('⚠️ PIN musi mieć minimum 4 cyfry!', 1); return; }
-  if (!/^\d+$/.test(nowy)) { toast('⚠️ PIN może zawierać tylko cyfry!', 1); return; }
-  savePinToServer(typ, nowy);
-  document.getElementById(inputId).value = '';
-  toast('✅ PIN ' + (typ==='admin'?'Admin':'Biuro') + ' zmieniony i zapisany na serwerze');
-}
 
-// ── Odśwież select typów w formularzu Nowy ──
 function rebuildTypSelect() {
   const types = getTypes().filter(t => !t.hidden);
   const sel = document.getElementById('typInstalacji');
@@ -4694,66 +4658,13 @@ function resetPhotos() {
 
 // ===================== PIN SERWER =====================
 function serwerPinCheck() {
-  if (window._auth && window._auth.ok && !(typeof authCanAdmin === 'function' && authCanAdmin())) { toast('🔒 Ta zakładka jest tylko dla administratora', 1); return; }
-  if (typeof authCanAdmin === 'function' && authCanAdmin()) { adminUnlocked = true; _biuroUnlocked = true; }
-  if (adminUnlocked) { showScreen("serwer"); document.getElementById("nb-serwer").classList.add("active"); return; }
-  _pinTarget = "serwer";
-  document.getElementById('pinModalTitle').textContent = 'Panel Admin';
-  document.getElementById('pinModalSubtitle').textContent = 'Wprowadź kod PIN';
-  document.getElementById("pinDots").innerHTML = "";
-  document.getElementById("pinError").style.display = "none";
-  window._pinVal = "";
-  renderPinDots();
-  document.getElementById("pinModal").classList.add("open");
+  if (typeof authCanAdmin === 'function' && authCanAdmin()) { adminUnlocked = true; _biuroUnlocked = true; showScreen("serwer"); document.getElementById("nb-serwer").classList.add("active"); return; }
+  toast('🔒 Ta zakładka jest tylko dla administratora', 1);
 }
 
-// ===================== PIN ADMIN =====================
-const ADMIN_PIN_DEFAULT = '19980203';
-const BIURO_PIN_DEFAULT = '8105';
-function getAdminPin() { return window._cachedAdminPin || localStorage.getItem('profipoz_pin_admin') || ADMIN_PIN_DEFAULT; }
-function getBiuroPin() { return window._cachedBiuroPin || localStorage.getItem('profipoz_pin_biuro') || BIURO_PIN_DEFAULT; }
-
-function loadPinsFromServer(callback) {
-  const url = localStorage.getItem('serverUrl');
-  if (!url) { if(callback) callback(); return; }
-  const cbName = 'cb_pins_' + Date.now();
-  const timer = setTimeout(function() {
-    delete window[cbName];
-    if (callback) callback();
-  }, 3000);
-  window[cbName] = function(r) {
-    clearTimeout(timer); delete window[cbName];
-    if (r && r.pinAdmin) {
-      window._cachedAdminPin = r.pinAdmin;
-      localStorage.setItem('profipoz_pin_admin', r.pinAdmin);
-    }
-    if (r && r.pinBiuro) {
-      window._cachedBiuroPin = r.pinBiuro;
-      localStorage.setItem('profipoz_pin_biuro', r.pinBiuro);
-    }
-    if (callback) callback();
-  };
-  const s = document.createElement('script');
-  s.src = url + '?getPiny=1&callback=' + cbName;
-  document.body.appendChild(s);
-}
-
-function savePinToServer(typ, val) {
-  localStorage.setItem('profipoz_pin_' + typ, val);
-  if (typ === 'admin') window._cachedAdminPin = val;
-  if (typ === 'biuro') window._cachedBiuroPin = val;
-  const url = localStorage.getItem('serverUrl');
-  if (!url) return;
-  const cbName = 'cb_savepin_' + Date.now();
-  window[cbName] = function() { delete window[cbName]; };
-  const s = document.createElement('script');
-  s.src = url + '?savePin=' + encodeURIComponent(JSON.stringify({typ, val})) + '&callback=' + cbName;
-  document.body.appendChild(s);
-}
-
+// ===================== DOSTĘP (bez PIN-ów — decyduje profil z autoryzacji) =====================
 let adminUnlocked = false;
 
-let _pinTarget = 'admin'; // 'admin', 'serwer', 'biuro'
 
 // ===================== PIN BIURO =====================
 function biuroAction(action, id) {
@@ -4765,118 +4676,18 @@ function biuroAction(action, id) {
 }
 
 function biuroPinCheck(actionCallback) {
-  if (window._auth && window._auth.ok && !(typeof authCanBiuro === 'function' && authCanBiuro())) { toast('🔒 Brak dostępu do Biura — poproś administratora o włączenie', 1); return; }
-  if (typeof authCanBiuro === 'function' && authCanBiuro()) { _biuroUnlocked = true; }
-  if (_biuroUnlocked) {
-    actionCallback();
-    return;
-  }
-  _biuroPendingAction = actionCallback;
-  _pinTarget = 'biuro';
-  document.getElementById('pinModalTitle').textContent = 'Profil Biuro';
-  document.getElementById('pinModalSubtitle').textContent = 'Funkcja dostępna dla profilu Biuro';
-  document.getElementById('pinDots').innerHTML = '';
-  document.getElementById('pinError').style.display = 'none';
-  window._pinVal = '';
-  renderPinDots();
-  document.getElementById('pinModal').classList.add('open');
+  if (typeof authCanBiuro === 'function' && authCanBiuro()) { _biuroUnlocked = true; actionCallback(); return; }
+  toast('🔒 Brak dostępu do Biura — poproś administratora o włączenie', 1);
 }
 
 function adminPinCheck() {
-  if (window._auth && window._auth.ok && !(typeof authCanAdmin === 'function' && authCanAdmin())) { toast('🔒 Ta zakładka jest tylko dla administratora', 1); return; }
-  if (typeof authCanAdmin === 'function' && authCanAdmin()) { adminUnlocked = true; _biuroUnlocked = true; }
-  if (adminUnlocked) {
+  if (typeof authCanAdmin === 'function' && authCanAdmin()) {
+    adminUnlocked = true; _biuroUnlocked = true;
     showScreen('admin');
     document.getElementById('nb-admin').classList.add('active');
     return;
   }
-  loadPinsFromServer(function() {
-    _pinTarget = 'admin';
-    document.getElementById('pinModalTitle').textContent = 'Panel Admin';
-    document.getElementById('pinModalSubtitle').textContent = 'Wprowadź kod PIN';
-    document.getElementById('pinDots').innerHTML = '';
-    document.getElementById('pinError').style.display = 'none';
-    window._pinVal = '';
-    renderPinDots();
-    document.getElementById('pinModal').classList.add('open');
-  });
-}
-
-function pinKey(val) {
-  if (window._pinVal.length >= 8) return;
-  window._pinVal += val;
-  renderPinDots();
-  if (window._pinVal.length === getAdminPin().length && _pinTarget !== 'biuro') {
-    setTimeout(checkPin, 120);
-  } else if (window._pinVal.length === getBiuroPin().length && _pinTarget === 'biuro') {
-    setTimeout(checkPin, 120);
-  }
-}
-
-function pinDel() {
-  window._pinVal = window._pinVal.slice(0, -1);
-  renderPinDots();
-}
-
-function renderPinDots() {
-  const len = (window._pinVal || '').length;
-  const slots = _pinTarget === 'biuro' ? getBiuroPin().length : getAdminPin().length;
-  document.getElementById('pinDots').innerHTML = Array.from({length:slots}, (_,i) =>
-    `<div style="width:16px;height:16px;border-radius:50%;border:2px solid var(--red);
-      background:${i < len ? 'var(--red)' : 'transparent'};transition:background .15s;"></div>`
-  ).join('');
-}
-
-function checkPin() {
-  if (_pinTarget === 'biuro') {
-    if (window._pinVal === getBiuroPin()) {
-      _biuroUnlocked = true;
-      document.getElementById('pinModal').classList.remove('open');
-      document.getElementById('pinModalTitle').textContent = 'Panel Admin';
-      document.getElementById('pinModalSubtitle').textContent = 'Wprowadź kod PIN';
-      toast('🔓 Profil Biuro odblokowany na tę sesję');
-      if (_biuroPendingAction) { _biuroPendingAction(); _biuroPendingAction = null; }
-    } else {
-      document.getElementById('pinError').style.display = 'block';
-      document.getElementById('pinDots').innerHTML = Array.from({length:getBiuroPin().length}, () =>
-        `<div style="width:16px;height:16px;border-radius:50%;border:2px solid #e74c3c;background:#e74c3c;"></div>`
-      ).join('');
-      setTimeout(() => {
-        window._pinVal = '';
-        renderPinDots();
-        document.getElementById('pinError').style.display = 'none';
-      }, 900);
-    }
-    return;
-  }
-  if (window._pinVal === getAdminPin()) {
-    adminUnlocked = true;
-    document.getElementById('pinModal').classList.remove('open');
-    if (_pinTarget === 'serwer') {
-      showScreen('serwer');
-      document.getElementById('nb-serwer').classList.add('active');
-      toast('🔓 Ustawienia serwera odblokowane');
-    } else {
-      showScreen('admin');
-      document.getElementById('nb-admin').classList.add('active');
-      toast('🔓 Panel Admin odblokowany');
-    }
-  } else {
-    document.getElementById('pinError').style.display = 'block';
-    document.getElementById('pinDots').innerHTML = Array.from({length:getAdminPin().length}, () =>
-      `<div style="width:16px;height:16px;border-radius:50%;border:2px solid #e74c3c;background:#e74c3c;"></div>`
-    ).join('');
-    setTimeout(() => {
-      window._pinVal = '';
-      renderPinDots();
-      document.getElementById('pinError').style.display = 'none';
-    }, 900);
-  }
-}
-
-function closePinModal() {
-  document.getElementById('pinModal').classList.remove('open');
-  window._pinVal = '';
+  toast('🔒 Ta zakładka jest tylko dla administratora', 1);
 }
 
 // Zablokuj Admin po wyjściu z zakładki
@@ -8345,35 +8156,6 @@ function _doGeneratePDF(p) {
     </div>
     <div id="serwisModalBody"></div>
   </div>
-</div>
-
-<!-- MODAL PIN ADMIN -->
-<div class="modal-overlay" id="pinModal">
-  <div class="modal" style="max-width:320px;padding:32px 24px 28px;text-align:center">
-    <div style="font-size:36px;margin-bottom:6px">🔒</div>
-    <div id="pinModalTitle" style="font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;margin-bottom:4px">Panel Admin</div>
-    <div id="pinModalSubtitle" style="font-size:13px;color:var(--muted);margin-bottom:28px">Wprowadź kod PIN</div>
-
-    <div style="display:flex;justify-content:center;gap:14px;margin-bottom:24px" id="pinDots"></div>
-
-    <div style="color:#e74c3c;font-size:12px;margin-bottom:16px;display:none" id="pinError">❌ Nieprawidłowy PIN</div>
-
-    <!-- Klawiatura -->
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:240px;margin:0 auto">
-      <button class="pin-btn" onclick="pinKey('1')">1</button>
-      <button class="pin-btn" onclick="pinKey('2')">2</button>
-      <button class="pin-btn" onclick="pinKey('3')">3</button>
-      <button class="pin-btn" onclick="pinKey('4')">4</button>
-      <button class="pin-btn" onclick="pinKey('5')">5</button>
-      <button class="pin-btn" onclick="pinKey('6')">6</button>
-      <button class="pin-btn" onclick="pinKey('7')">7</button>
-      <button class="pin-btn" onclick="pinKey('8')">8</button>
-      <button class="pin-btn" onclick="pinKey('9')">9</button>
-      <button class="pin-btn pin-del" onclick="closePinModal()" style="font-size:13px;color:var(--muted)">Anuluj</button>
-      <button class="pin-btn" onclick="pinKey('0')">0</button>
-      <button class="pin-btn pin-del" onclick="pinDel()">⌫</button>
-    </div>
-</div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════ -->
