@@ -826,7 +826,7 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 188</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 189</div>
       </div>
       <div class="card" id="cardMojPodpis">
         <div class="card-hd">✍️ Twój podpis</div>
@@ -908,17 +908,6 @@ Content-Type: application/json
       <div class="card">
         <div class="card-hd">🔐 Dostęp urządzeń i profile</div>
         <div id="authAdminBox"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-hd">👷 Piny serwisantów (edycja protokołów)</div>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">Każdy serwisant może mieć własny PIN do edycji protokołów. Zmiany będą podpisane jego imieniem.</p>
-        <div id="serwisanciPinyList"></div>
-        <div style="display:flex;gap:8px;margin-top:10px">
-          <input id="newSerwisantNazwa" placeholder="Imię i nazwisko" style="flex:2;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;padding:10px 12px;outline:none">
-          <input id="newSerwisantPin" placeholder="PIN (4+ cyfry)" inputmode="numeric" type="password" style="flex:1;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;padding:10px 12px;outline:none">
-          <button class="btn btn-red" style="margin:0;white-space:nowrap" onclick="dodajSerwisantPin()">➕</button>
-        </div>
       </div>
 
       <div class="card">
@@ -1580,22 +1569,6 @@ function showScreen(name) {
     adminRefreshTypSelect();
     if (typeof authAdminRender === 'function') authAdminRender();
     if (typeof clGlobalRender === 'function') clGlobalRender();
-    renderSerwisanciPiny();
-    // Załaduj piny serwisantów z GAS
-    const urlSP = localStorage.getItem('serverUrl');
-    if (urlSP) {
-      const cbSP = 'cb_gsp_' + Date.now();
-      window[cbSP] = function(r) {
-        delete window[cbSP];
-        if (r && r.status==='ok' && r.data && Array.isArray(r.data.serwisanci_piny) && r.data.serwisanci_piny.length) {
-          localStorage.setItem(SK_SERWISANCI_PINY, JSON.stringify(r.data.serwisanci_piny));
-          renderSerwisanciPiny();
-        }
-      };
-      const sSP = document.createElement('script');
-      sSP.src = urlSP + '?getKonfig=serwisanci_piny&callback=' + cbSP;
-      document.body.appendChild(sSP);
-    }
   }
   if(name==='biuro'){ biuroRender(); }
   if(name==='zgl'){ zglLoad(false); }
@@ -3115,93 +3088,7 @@ function edytujProtokol() {
   // Zalogowany profil (kod w pamięci urządzenia): bez PIN-u, edycja podpisana nazwą profilu
   if (typeof authCanEdit === 'function' && authCanEdit()) { _pokazFormularzEdycji(p, authNazwa()); return; }
   if (window._auth && window._auth.ok) { toast('🔒 Brak uprawnień do edycji protokołów — poproś administratora', 1); return; }
-  // Brak profilu na urządzeniu: dotychczasowy PIN
-  _showEdycjaPinModal(p);
-}
-
-function _showEdycjaPinModal(p) {
-  const overlay = document.createElement('div');
-  overlay.id = 'edycjaModal';
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px';
-  overlay.innerHTML = `
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;width:100%;max-width:400px">
-      <div style="font-size:18px;font-weight:800;margin-bottom:6px">✏️ Edycja protokołu</div>
-      <div style="font-size:13px;color:var(--muted);margin-bottom:20px">Podaj swój PIN aby autoryzować zmiany</div>
-      <input id="edycjaPinInput" type="password" inputmode="numeric" placeholder="Twój PIN"
-        style="width:100%;box-sizing:border-box;background:var(--dark);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:'Barlow',sans-serif;font-size:20px;padding:12px 16px;outline:none;letter-spacing:6px;text-align:center;margin-bottom:16px">
-      <div style="display:flex;gap:8px">
-        <button onclick="document.getElementById('edycjaModal').remove()" style="flex:1;padding:12px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-family:'Barlow',sans-serif;font-size:14px;cursor:pointer">Anuluj</button>
-        <button onclick="_weryfikujEdycjaPin()" style="flex:2;padding:12px;background:var(--red);border:none;border-radius:10px;color:#fff;font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:800;cursor:pointer;letter-spacing:.5px">ZATWIERDŹ</button>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(overlay);
-  setTimeout(() => document.getElementById('edycjaPinInput')?.focus(), 100);
-  document.getElementById('edycjaPinInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter') _weryfikujEdycjaPin();
-  });
-}
-
-async function _weryfikujEdycjaPin() {
-  const pin = (document.getElementById('edycjaPinInput')?.value || '').trim();
-  if (!pin) { toast('⚠️ Podaj PIN'); return; }
-
-  const pinHash = await hashPin(pin);
-
-  // Pobierz świeże piny z serwera
-  const url = localStorage.getItem('serverUrl');
-  if (url) {
-    await new Promise(function(resolve) {
-      const cbName = 'cb_vpin_' + Date.now();
-      const timer = setTimeout(function() { delete window[cbName]; resolve(); }, 5000);
-      window[cbName] = function(r) {
-        clearTimeout(timer);
-        delete window[cbName];
-        if (r && r.status === 'ok' && r.data && Array.isArray(r.data.serwisanci_piny)) {
-          localStorage.setItem(SK_SERWISANCI_PINY, JSON.stringify(r.data.serwisanci_piny));
-        }
-        resolve();
-      };
-      const s = document.createElement('script');
-      s.src = url + '?getKonfig=serwisanci_piny&callback=' + cbName;
-      document.body.appendChild(s);
-    });
-  }
-
-  const piny = getSerwisanciPiny();
-
-  // Szukaj pasującego pinu — obsługuj zarówno zahashowane jak i plaintext (migracja)
-  const serwisant = piny.find(s => {
-    if (!s.pin) return false;
-    if (s.pin.length >= 20) return s.pin === pinHash;      // zahashowany
-    return s.pin === pin;                                    // plaintext (stary)
-  });
-
-  // Sprawdź pin admina
-  const isAdmin = (typeof authCanAdmin === 'function' && authCanAdmin());   // PIN admina usunięty — dostęp daje profil
-
-  if (!serwisant && !isAdmin) {
-    toast('❌ Nieprawidłowy PIN');
-    document.getElementById('edycjaPinInput').value = '';
-    document.getElementById('edycjaPinInput').focus();
-    return;
-  }
-
-  // Jeśli pin był plaintext — zahashuj go teraz i zapisz
-  if (serwisant && serwisant.pin.length < 20) {
-    const pinyAktualne = getSerwisanciPiny();
-    const updated = await Promise.all(pinyAktualne.map(async function(s) {
-      if (s.nazwa === serwisant.nazwa && s.pin.length < 20) {
-        return { nazwa: s.nazwa, pin: await hashPin(s.pin) };
-      }
-      return s;
-    }));
-    saveSerwisanciPiny(updated);
-  }
-
-  const kto = serwisant ? serwisant.nazwa : 'Admin';
-  document.getElementById('edycjaModal').remove();
-  _pokazFormularzEdycji(window._currentDetailProto, kto);
+  toast('🔒 Edycja wymaga zalogowanego profilu — poproś administratora o kod dostępu', 1);
 }
 
 function _pokazFormularzEdycji(p, kto) {
