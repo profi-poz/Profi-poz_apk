@@ -643,6 +643,7 @@ html,body{height:100%;overflow:hidden;font-family:'Barlow',sans-serif;background
           <label>Serwisant</label>
           <div id="sigThumbSigSerw" class="sigthumb"></div>
           <button type="button" class="btn btn-ghost" id="sigBtnSigSerw" style="margin:6px 0 0" onclick="sigOtworz('sigSerw')">✍️ Podpisz</button>
+          <button type="button" class="btn btn-ghost" style="margin:6px 0 0" onclick="sigUzyjMojego()">✍️ Użyj swojego podpisu</button>
         </div>
         <div class="field">
           <label>Przedstawiciel obiektu / zleceniodawca</label>
@@ -825,7 +826,16 @@ Content-Type: application/json
             <button onclick="forceAppUpdate()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap">🔄 Aktualizuj</button>
           </div>
         </div>
-        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 186</div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px">v4.9 build 187</div>
+      </div>
+      <div class="card" id="cardMojPodpis">
+        <div class="card-hd">✍️ Twój podpis</div>
+        <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px">Podpisz się raz — zapisze się tylko w tym telefonie. W protokole wystarczy wtedy kliknąć „Użyj swojego podpisu”.</div>
+        <div id="sigThumbSigMoj" class="sigthumb"></div>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" id="sigBtnSigMoj" style="margin:0;flex:1" onclick="sigOtworz('sigMoj')">✍️ Podpisz</button>
+          <button type="button" class="btn btn-ghost" style="margin:0" onclick="sigUsunMojego()">🗑️ Usuń</button>
+        </div>
       </div>
       <button class="btn btn-ghost" id="lokBtn" style="width:100%;margin:0 0 8px;justify-content:space-between" onclick="lokToggle()">📁 Moje protokoły lokalne <span id="lokCnt" style="color:var(--muted)"></span></button>
       <div id="lokPanel" style="display:none;margin-bottom:10px">
@@ -9515,6 +9525,19 @@ function _sigThumb(id) {
 }
 function sigGet(id) { return _sigData[id] || ''; }
 function sigSet(id, data) { _sigData[id] = (data && /^data:image\/png/.test(data)) ? data : ''; _sigThumb(id); }
+// własny podpis serwisanta — zapisany tylko w tym telefonie (Info → Twój podpis)
+function sigMojGet() { try { const v = localStorage.getItem('pp_moj_podpis') || ''; return /^data:image\/png/.test(v) ? v : ''; } catch(e) { return ''; } }
+function sigUsunMojego() {
+  if (sigMojGet() && !confirm('Usunąć zapisany podpis z tego telefonu?')) return;
+  try { localStorage.removeItem('pp_moj_podpis'); } catch(e) {}
+  sigClear('sigMoj'); toast('🗑️ Podpis usunięty');
+}
+function sigUzyjMojego() {
+  const p = sigMojGet();
+  if (!p) { toast('Najpierw zapisz swój podpis: Info → Twój podpis', 1); try { showScreen('info'); } catch(e) {} return; }
+  sigSet('sigSerw', p); toast('✅ Wstawiono Twój podpis');
+}
+try { _sigData.sigMoj = sigMojGet(); _sigThumb('sigMoj'); } catch(e) {}
 function sigClear(id) { sigSet(id, ''); }
 
 function _sigPadDraw(st, c) {
@@ -9546,7 +9569,7 @@ function _sigExport(st, c) {
 }
 function sigOtworz(id) {
   if (document.getElementById('sigOverlay')) return;
-  const tytul = id === 'sigSerw' ? 'Podpis serwisanta' : 'Podpis zleceniodawcy / przedstawiciela obiektu';
+  const tytul = id === 'sigSerw' ? 'Podpis serwisanta' : id === 'sigMoj' ? 'Twój podpis (zapisze się w tym telefonie)' : 'Podpis zleceniodawcy / przedstawiciela obiektu';
   const ov = document.createElement('div'); ov.id = 'sigOverlay';
   ov.style.cssText = 'position:fixed;left:0;top:0;background:#16161f;z-index:100000;display:flex;flex-direction:column;box-sizing:border-box;padding:8px;gap:8px;touch-action:none;user-select:none;-webkit-user-select:none';
   ov.innerHTML = '<div style="display:flex;align-items:center;gap:8px;color:#fff;font-weight:700;font-size:15px"><span style="flex:1">✍️ ' + tytul + '</span>' +
@@ -9586,7 +9609,7 @@ function sigOtworz(id) {
   }
   ov.querySelector('#sigBtnWyczysc').onclick = function() { st.strokes = []; st.cur = null; _sigPadDraw(st, c); };
   ov.querySelector('#sigBtnAnuluj').onclick = zamknij;
-  ov.querySelector('#sigBtnGotowe').onclick = function() { if (st.strokes.length) sigSet(id, _sigExport(st, c)); zamknij(); };
+  ov.querySelector('#sigBtnGotowe').onclick = function() { if (st.strokes.length) { sigSet(id, _sigExport(st, c)); if (id === 'sigMoj' && _sigData.sigMoj) { try { localStorage.setItem('pp_moj_podpis', _sigData.sigMoj); toast('✅ Podpis zapisany w tym telefonie'); } catch(e) { toast('❌ Nie udało się zapisać podpisu (pełna pamięć telefonu)', 1); } } } zamknij(); };
   window.addEventListener('resize', layout);
   layout(); setTimeout(layout, 350); setTimeout(layout, 900);   // po przejściu w pełny ekran / obrót
 }
